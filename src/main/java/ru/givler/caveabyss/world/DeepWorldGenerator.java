@@ -64,14 +64,17 @@ public final class DeepWorldGenerator {
 
         boolean ocean = isOcean(world.getBiomeGenForCoords(baseX + 8, baseZ + 8));
         carveVanillaCaves(world, blocks, terrain, chunkX, chunkZ);
+        // Continue the upper network through Y=0 with the same carver and seeds.
+        boolean continued = !ocean && CaveContinuation.carve(world, blocks, terrain, chunkX, chunkZ, connectCaves);
         MountainCaves.carve(world, chunkX, chunkZ, terrain);
-        if (connectCaves && !ocean)
+        if (connectCaves && !ocean && !continued)
             connectToVanillaCave(blocks, terrain, stone, deepslate, seed, chunkX, chunkZ, connectionCeiling);
         if (!ocean) fillDeepLiquids(terrain, random);
         OceanCaves.generate(world, seed, chunkX, chunkZ, terrain,
                 connectCaves ? blocks : null);
         MountainCaves.line(world, chunkX, chunkZ, terrain);
 
+        int[] beforeOres = terrain.clone();
         // Keep common utility ores worth mining in the lower layer, while
         // coal and diamonds remain scarce compared with their upper budget.
         configuredVein(random, terrain, stone, deepslate, Blocks.coal_ore, CaveBlocks.coalOre, DeepOreConfig.VANILLA[0]);
@@ -84,8 +87,13 @@ public final class DeepWorldGenerator {
         if (MountainCaves.isMountain(biome))
             configuredVein(random, terrain, stone, deepslate, Blocks.emerald_ore, CaveBlocks.emeraldOre, DeepOreConfig.VANILLA[6]);
         ThaumcraftIntegration.generate(world, random, terrain, deepslate, chunkX, chunkZ);
-        BopIntegration.generate(world, random, terrain, deepslate, chunkX, chunkZ);
         Mf2Integration.generate(world, random, terrain, deepslate);
+        boolean[] mountains = new boolean[256];
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            mountains[z * 16 + x] = MountainCaves.isMountain(world.getBiomeGenForCoords(baseX + x, baseZ + z));
+        OreExposure.cull(beforeOres, terrain, mountains, seed, chunkX, chunkZ);
+        // BoP places cave-surface features (moss, mushrooms) that must stay exposed.
+        BopIntegration.generate(world, random, terrain, deepslate, chunkX, chunkZ);
         AmethystGeodes.generate(seed, chunkX, chunkZ, terrain);
         OceanCaves.fillCavities(world, chunkX, chunkZ, terrain);
         MboIntegration.generate(seed, chunkX, chunkZ, terrain, stone, deepslate);
@@ -151,6 +159,8 @@ public final class DeepWorldGenerator {
         if (y < 0 || y > 14 || strength == MigrationConfig.PRESERVE) return old;
         boolean floor = old == Blocks.bedrock && y <= 4;
         if (strength == MigrationConfig.BEDROCK_ONLY) return floor ? Blocks.stone : old;
+        // Carver lava under Y=10 is re-dug by the cave continuation replay.
+        if (y < 10 && generated == Blocks.air && CaveContinuation.isLava(old)) return Blocks.air;
         if (strength != MigrationConfig.FULL && (metadata != 0 || (old != Blocks.stone && !floor)))
             return old;
         if (generated == Blocks.air || generated == Blocks.water) return generated;
