@@ -23,9 +23,13 @@ public class ClientProxy extends CommonProxy {
 		cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
 				ru.givler.caveabyss.entity.EntityFallingDripstone.class,
 				new ru.givler.caveabyss.client.FallingDripstoneRenderer());
+		cpw.mods.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
+				ru.givler.caveabyss.entity.EntityFallingIcicle.class,
+				new ru.givler.caveabyss.client.FallingDripstoneRenderer());
 		AmethystBudRenderer.register();
 		ru.givler.caveabyss.client.PointedDripstoneRenderer.register();
 		AquaticPlantRenderer.register();
+		ru.givler.caveabyss.client.ModernPlantRenderer.register();
 		FMLCommonHandler.instance().bus().register(new MagmaBubbleEffects());
 		ru.givler.caveabyss.client.ClientNegativeChunkSync chunkSync = new ru.givler.caveabyss.client.ClientNegativeChunkSync();
 		FMLCommonHandler.instance().bus().register(chunkSync);

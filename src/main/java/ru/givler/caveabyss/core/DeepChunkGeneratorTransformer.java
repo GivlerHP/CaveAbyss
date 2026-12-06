@@ -171,14 +171,32 @@ public final class DeepChunkGeneratorTransformer implements IClassTransformer, O
                                 && !name.equals("field_150347_e") && !name.equals("field_150341_Y")) continue;
                 InsnList context = new InsnList();
                 context.add(new VarInsnNode(ALOAD, 1));
+                context.add(new VarInsnNode(ILOAD, 3));
                 context.add(new VarInsnNode(ILOAD, 4));
+                context.add(new VarInsnNode(ILOAD, 5));
                 method.instructions.insertBefore(insn, context);
                 method.instructions.insert(insn, new MethodInsnNode(INVOKESTATIC, STRUCTURES, "dungeonWall",
-                        "(Lnet/minecraft/world/World;ILnet/minecraft/block/Block;)Lnet/minecraft/block/Block;", false));
+                        "(Lnet/minecraft/world/World;IIILnet/minecraft/block/Block;)Lnet/minecraft/block/Block;", false));
                 patched++;
             }
+            // Spawner mob: pass pickMobSpawner's result through DeepStructureHooks.dungeonMob.
+            for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (!(insn instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode) insn;
+                if (!call.owner.equals(node.name) || !call.desc.equals("(Ljava/util/Random;)Ljava/lang/String;")) continue;
+                InsnList mob = new InsnList();
+                mob.add(new VarInsnNode(ALOAD, 1));
+                mob.add(new VarInsnNode(ILOAD, 3));
+                mob.add(new VarInsnNode(ILOAD, 4));
+                mob.add(new VarInsnNode(ILOAD, 5));
+                mob.add(new MethodInsnNode(INVOKESTATIC, STRUCTURES, "dungeonMob",
+                        "(Ljava/lang/String;Lnet/minecraft/world/World;III)Ljava/lang/String;", false));
+                method.instructions.insert(insn, mob);
+                patched++;
+                break;
+            }
         }
-        if (patched != 2) throw new IllegalStateException("CaveAbyss expected 2 dungeon wall patches; found " + patched);
+        if (patched != 3) throw new IllegalStateException("CaveAbyss expected 3 dungeon patches; found " + patched);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();

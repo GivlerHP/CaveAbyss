@@ -63,10 +63,25 @@ public final class DeepWorldGenerator {
         }
 
         boolean ocean = isOcean(world.getBiomeGenForCoords(baseX + 8, baseZ + 8));
-        carveVanillaCaves(world, blocks, terrain, chunkX, chunkZ);
+        carveVanillaCaves(world, blocks, terrain, chunkX, chunkZ, connectCaves && connectionCeiling > 14);
         // Continue the upper network through Y=0 with the same carver and seeds.
         boolean continued = !ocean && CaveContinuation.carve(world, blocks, terrain, chunkX, chunkZ, connectCaves);
         MountainCaves.carve(world, chunkX, chunkZ, terrain);
+        // Biome pockets span the whole underground height. Only new chunks may change the
+        // upper world (migration keeps saved Y>=0 terrain), so their edits are collected on
+        // a combined Y=-64..63 array and applied to the Chunk in onProvideChunk.
+        boolean newChunk = connectCaves && connectionCeiling > 14;
+        BiomeCaves.Context pockets = BiomeCaves.context(world, chunkX, chunkZ);
+        int[] full = BiomeCaves.full(terrain, blocks, newChunk);
+        int[] upperBefore = newChunk ? full.clone() : null;
+        if (newChunk) {
+            boolean[] mountainColumns = new boolean[256];
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                mountainColumns[z * 16 + x] = MountainCaves.isMountain(world.getBiomeGenForCoords(baseX + x, baseZ + z));
+            pockets.enableUpper(BiomeCaves.surface(blocks), mountainColumns);
+        }
+        BiomeCaves.carve(world, chunkX, chunkZ, full, pockets);
+        System.arraycopy(full, 0, terrain, 0, terrain.length);
         if (connectCaves && !ocean && !continued)
             connectToVanillaCave(blocks, terrain, stone, deepslate, seed, chunkX, chunkZ, connectionCeiling);
         if (!ocean) fillDeepLiquids(terrain, random);
@@ -94,15 +109,46 @@ public final class DeepWorldGenerator {
         OreExposure.cull(beforeOres, terrain, mountains, seed, chunkX, chunkZ);
         // BoP places cave-surface features (moss, mushrooms) that must stay exposed.
         BopIntegration.generate(world, random, terrain, deepslate, chunkX, chunkZ);
+        // Linings after ores: they only replace plain stone/deepslate, so ore stays in styled walls.
+        System.arraycopy(terrain, 0, full, 0, terrain.length);
+        BiomeCaves.line(world, chunkX, chunkZ, full, pockets);
+        System.arraycopy(full, 0, terrain, 0, terrain.length);
         AmethystGeodes.generate(seed, chunkX, chunkZ, terrain);
         OceanCaves.fillCavities(world, chunkX, chunkZ, terrain);
         MboIntegration.generate(seed, chunkX, chunkZ, terrain, stone, deepslate);
         MountainCaves.decorate(world, chunkX, chunkZ, terrain);
+        System.arraycopy(terrain, 0, full, 0, terrain.length);
+        BiomeCaves.decorate(world, chunkX, chunkZ, full, pockets);
+        System.arraycopy(full, 0, terrain, 0, terrain.length);
+        if (newChunk) {
+            int[] edits = BiomeCaves.upperEdits(full, upperBefore);
+            if (edits.length > 0) synchronized (UPPER_EDITS) { UPPER_EDITS.put(terrain, edits); }
+        }
         return terrain;
     }
 
+    /** Upper-world pocket edits keyed by the terrain array returned from prepareTerrain. */
+    private static final java.util.Map<int[], int[]> UPPER_EDITS = new java.util.WeakHashMap<int[], int[]>();
+
     public static void onProvideChunk(Chunk chunk, int[] terrain) {
         if (terrain != null) {
+            int[] edits;
+            synchronized (UPPER_EDITS) { edits = UPPER_EDITS.remove(terrain); }
+            if (edits != null) {
+                // Write storage directly, like the generator's own block array: Chunk.func_150807_a
+                // runs onBlockAdded, and liquids then query (and generate) neighbouring chunks.
+                ExtendedBlockStorage[] storage = chunk.getBlockStorageArray();
+                boolean sky = !chunk.worldObj.provider.hasNoSky;
+                for (int n = 0; n < edits.length; n += 2) {
+                    int i = edits[n], state = edits[n + 1];
+                    int x = i & 15, z = i >> 4 & 15, y = (i >> 8) - 64;
+                    if (y < 0 || y > 255) continue;
+                    if (storage[y >> 4] == null) storage[y >> 4] = new ExtendedBlockStorage(y >> 4 << 4, sky);
+                    storage[y >> 4].func_150818_a(x, y & 15, z, Block.getBlockById(state & 0xFFFF));
+                    storage[y >> 4].setExtBlockMetadata(x, y & 15, z, state >>> 16 & 15);
+                }
+                chunk.generateSkylightMap();
+            }
             MinusOneLayer.fillGeneratedChunk(chunk, terrain);
             MinusOneLayer.activateGeneratedLiquids(chunk);
         }
@@ -193,7 +239,15 @@ public final class DeepWorldGenerator {
                     DeepOreConfig.attempts(rule, random), rule.size, rule.minY, rule.maxY);
     }
 
-    private static void carveVanillaCaves(World world, Block[] upper, int[] lower, int chunkX, int chunkZ) {
+    /**
+     * Independent deep network. Vanilla start heights span the whole 256-high array, i.e.
+     * real Y=-64..63 here, so most tunnels would start above Y=0 and only their lower half
+     * would be copied, leaving flat stone ceilings exactly at Y=0. Start heights are
+     * therefore compressed into real Y=-52..-10 (paths and random sequence are unchanged).
+     * The rare tunnel that still climbs past Y=0 continues into the upper stone in new chunks.
+     */
+    private static void carveVanillaCaves(World world, Block[] upper, int[] lower, int chunkX, int chunkZ,
+                                          boolean carveUpper) {
         Block[] shifted = new Block[65536];
         int bedrock = Block.getIdFromBlock(Blocks.bedrock);
         for (int column = 0; column < 256; column++) {
@@ -207,9 +261,76 @@ public final class DeepWorldGenerator {
         }
         int deepChunkX = chunkX + DEEP_CAVE_X_OFFSET;
         int deepChunkZ = chunkZ + DEEP_CAVE_Z_OFFSET;
-        new MapGenCaves().func_151539_a(null, world, deepChunkX, deepChunkZ, shifted);
-        new MapGenRavine().func_151539_a(null, world, deepChunkX, deepChunkZ, shifted);
+        new DeepCaves().func_151539_a(null, world, deepChunkX, deepChunkZ, shifted);
+        new DeepRavine().func_151539_a(null, world, deepChunkX, deepChunkZ, shifted);
         copyCarvedCaves(shifted, upper, lower);
+        if (carveUpper) for (int column = 0; column < 256; column++) {
+            int vanillaColumn = column << 8;
+            for (int y = 64; y < 64 + 24; y++) {
+                Block result = shifted[vanillaColumn | y];
+                if ((result == null || result == Blocks.air) && upper[vanillaColumn | (y - 64)] == Blocks.stone
+                        && !nearUpperLiquid(upper, column >> 4, y - 64, column & 15, 2))
+                    upper[vanillaColumn | (y - 64)] = Blocks.air;
+            }
+        }
+    }
+
+    /**
+     * Share of source chunks whose cave systems the deep network keeps. Vanilla spreads its
+     * systems over ~128 blocks of height; compressed into 42 blocks they would be three times
+     * denser than the upper world, on top of continued tunnels and pocket rooms.
+     */
+    static int deepCavePercent = 35, deepRavinePercent = 50;
+
+    private static boolean keep(long seed, int chunkX, int chunkZ, long salt, int percent) {
+        long n = seed ^ (chunkX * 0x9E3779B97F4A7C15L) ^ (chunkZ * 0xC2B2AE3D27D4EB4FL) ^ salt;
+        n ^= n >>> 31; n *= 0xBF58476D1CE4E5B9L; n ^= n >>> 29;
+        return Math.floorMod(n, 100) < percent;
+    }
+
+    private static final class DeepCaves extends MapGenCaves {
+        private boolean nested;
+
+        @Override
+        protected void func_151538_a(World world, int sourceX, int sourceZ, int chunkX, int chunkZ, Block[] blocks) {
+            // MapGenBase reseeds per source chunk, so skipping one leaves the others unchanged.
+            if (keep(world.getSeed(), sourceX, sourceZ, 0xDEE9CA7EL, deepCavePercent))
+                super.func_151538_a(world, sourceX, sourceZ, chunkX, chunkZ, blocks);
+        }
+
+        @Override
+        protected void func_151541_a(long seed, int chunkX, int chunkZ, Block[] blocks, double x, double y,
+                                     double z, float width, float yaw, float pitch, int step, int steps,
+                                     double vertical) {
+            if (nested) {
+                super.func_151541_a(seed, chunkX, chunkZ, blocks, x, y, z, width, yaw, pitch, step, steps, vertical);
+                return;
+            }
+            nested = true;
+            try {
+                super.func_151541_a(seed, chunkX, chunkZ, blocks, x, 12 + y * 42 / 128, z,
+                        width, yaw, pitch, step, steps, vertical);
+            } finally {
+                nested = false;
+            }
+        }
+    }
+
+    private static final class DeepRavine extends MapGenRavine {
+        @Override
+        protected void func_151538_a(World world, int sourceX, int sourceZ, int chunkX, int chunkZ, Block[] blocks) {
+            if (keep(world.getSeed(), sourceX, sourceZ, 0xDEE9AA71L, deepRavinePercent))
+                super.func_151538_a(world, sourceX, sourceZ, chunkX, chunkZ, blocks);
+        }
+
+        @Override
+        protected void func_151540_a(long seed, int chunkX, int chunkZ, Block[] blocks, double x, double y,
+                                     double z, float width, float yaw, float pitch, int step, int steps,
+                                     double vertical) {
+            // Vanilla ravines start at array Y 20..67; keep their full depth below real Y=-20.
+            super.func_151540_a(seed, chunkX, chunkZ, blocks, x, Math.min(y, 44), z,
+                    width, yaw, pitch, step, steps, vertical);
+        }
     }
 
     static void copyCarvedCaves(Block[] shifted, Block[] upper, int[] lower) {

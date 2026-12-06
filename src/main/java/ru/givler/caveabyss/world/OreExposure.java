@@ -6,11 +6,11 @@ import net.minecraft.init.Blocks;
 
 /**
  * Ore blocks that face open cave air are partly returned to host rock, as modern
- * generators do with their air-exposure discard. Large biome halls otherwise expose
- * whole veins on their walls, so mountains discard more and keep ore inside the rock.
+ * generators do with their air-exposure discard. Only the huge mountain halls need it:
+ * there whole veins end up on the walls. Ordinary caves keep their ore unchanged.
  */
 public final class OreExposure {
-    public static double normalDiscard = 0.5;
+    public static double normalDiscard = 0;
     public static double mountainDiscard = 0.85;
 
     private OreExposure() { }
@@ -25,6 +25,7 @@ public final class OreExposure {
             if (original[i] == before[i] || before[i] == 0) continue;
             if (!exposed(original, x, y, z, water, lava)) continue;
             double discard = mountains[z * 16 + x] ? mountainDiscard : normalDiscard;
+            if (discard <= 0) continue;
             if (random.nextDouble() < discard) terrain[i] = before[i];
         }
     }

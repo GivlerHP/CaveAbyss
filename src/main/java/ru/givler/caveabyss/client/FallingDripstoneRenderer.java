@@ -21,7 +21,10 @@ public final class FallingDripstoneRenderer extends Render {
         tess.startDrawingQuads();
         tess.setBrightness(entity.getBrightnessForRender(partialTicks));
         tess.setColorOpaque_F(1, 1, 1);
-        blocks.drawCrossedSquares(CaveBlocks.pointedDripstone.getIcon(0, 8), -.5, -.5, -.5, 1);
+        net.minecraft.entity.item.EntityFallingBlock falling = (net.minecraft.entity.item.EntityFallingBlock) entity;
+        net.minecraft.block.Block block = falling.func_145805_f();
+        if (block == null) block = CaveBlocks.pointedDripstone;
+        blocks.drawCrossedSquares(block.getIcon(0, block == CaveBlocks.pointedDripstone ? 8 : 0), -.5, -.5, -.5, 1);
         tess.draw();
         GL11.glEnable(GL11.GL_LIGHTING);
         GL11.glPopMatrix();

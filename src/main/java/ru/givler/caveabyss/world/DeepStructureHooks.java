@@ -1,6 +1,7 @@
 package ru.givler.caveabyss.world;
 
 import java.util.Random;
+import net.minecraft.init.Blocks;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.world.World;
@@ -21,13 +22,83 @@ public final class DeepStructureHooks {
         return world.provider.dimensionId == 0 ? random.nextInt(320) - 64 : random.nextInt(256);
     }
 
+    /**
+     * Kept for the ChunkProviderGenerate patch, but no longer draws from the populate Random:
+     * extra draws shifted every later decoration of the chunk (trees, flowers, ores).
+     * Lakes are moved below Y=0 by {@link #lakeY}, which uses its own position-based generator.
+     */
     public static int lavaLakeY(int vanillaY, Random random, World world) {
-        return world.provider.dimensionId == 0 && random.nextBoolean()
-                ? -48 + random.nextInt(40) : vanillaY;
+        return vanillaY;
     }
 
-    public static Block dungeonWall(World world, int y, Block vanilla) {
-        return world.provider.dimensionId == 0 && y < 0 ? CaveBlocks.cobbledDeepslate : vanilla;
+    /** Lowest base height WorldGenLakes may use (vanilla: 4). */
+    public static int lakeFloor(World world) {
+        return world != null && world.provider.dimensionId == 0 ? -60 : 4;
+    }
+
+    /**
+     * Entry height of every WorldGenLakes call. Generators pick heights for a 0..255 world,
+     * so underground lakes (below sea level) are split: non-water lakes (lava, BoP poison...)
+     * move below Y=0 three times in five, underground water lakes once in two.
+     * Surface lakes (Y >= 56) are left where their generator put them.
+     */
+    public static int lakeY(Block liquid, World world, Random populateRandom, int x, int y, int z) {
+        if (world == null || world.provider.dimensionId != 0 || y >= 56 || y < 0) return y;
+        // Own generator from position and seed: the populate Random must not advance,
+        // otherwise every later decoration of the chunk (trees, flowers, ores) would move.
+        long n = world.getSeed() ^ (x * 341873128712L) ^ (z * 132897987541L) ^ (y * 0x5DEECE66DL) ^ 0x1A4E5L;
+        n ^= n >>> 31; n *= 0xBF58476D1CE4E5B9L; n ^= n >>> 29; n *= 0x94D049BB133111EBL; n ^= n >>> 32;
+        int roll = (int) Math.floorMod(n, 10);
+        boolean water = liquid == net.minecraft.init.Blocks.water || liquid == net.minecraft.init.Blocks.flowing_water;
+        if (roll < (water ? 5 : 6)) return -56 + (int) Math.floorMod(n >>> 8, 48);
+        return y;
+    }
+
+    private static long wallKey = Long.MIN_VALUE;
+    private static Random wallRandom;
+
+    /**
+     * Dungeon wall/floor block. In snowy biomes dungeons are built from a random mix of
+     * packed ice bricks, packed ice, chiseled packed ice and snow bricks. The mix uses its own
+     * generator keyed by the dungeon position, never the populate Random.
+     */
+    public static Block dungeonWall(World world, int x, int y, int z, Block vanilla) {
+        if (world.provider.dimensionId != 0) return vanilla;
+        if (icy(world, x, z) && CaveBlocks.packedIceBricks != null) {
+            long key = world.getSeed() ^ (x * 341873128712L) ^ (z * 132897987541L) ^ (y * 0x5DEECE66DL);
+            if (key != wallKey || wallRandom == null) {
+                wallKey = key;
+                wallRandom = new Random(key);
+            }
+            int roll = wallRandom.nextInt(20);
+            return roll < 11 ? CaveBlocks.packedIceBricks : roll < 15 ? Blocks.packed_ice
+                    : roll < 18 ? CaveBlocks.snowBricks : CaveBlocks.chiseledPackedIce;
+        }
+        return y < 0 ? CaveBlocks.cobbledDeepslate : vanilla;
+    }
+
+    private static String strayName;
+    private static boolean strayLookedUp;
+
+    /** Spawner mob: snowy-biome dungeons get MBO's stray when MBO is loaded. */
+    public static String dungeonMob(String vanilla, World world, int x, int y, int z) {
+        if (world.provider.dimensionId != 0 || !icy(world, x, z)) return vanilla;
+        if (!strayLookedUp) {
+            strayLookedUp = true;
+            if (cpw.mods.fml.common.Loader.isModLoaded("mbo")) try {
+                Class<?> stray = Class.forName("ru.givler.mbo.entity.monster.EntityMBOStray");
+                Object name = net.minecraft.entity.EntityList.classToStringMapping.get(stray);
+                if (name instanceof String) strayName = (String) name;
+            } catch (ClassNotFoundException ignored) { }
+        }
+        return strayName != null ? strayName : vanilla;
+    }
+
+    private static boolean icy(World world, int x, int z) {
+        net.minecraft.world.biome.BiomeGenBase biome = world.getBiomeGenForCoords(x, z);
+        return biome != null && (biome.getEnableSnow()
+                || net.minecraftforge.common.BiomeDictionary.isBiomeOfType(biome,
+                net.minecraftforge.common.BiomeDictionary.Type.SNOWY));
     }
 
     private static synchronized DeepMineshaftGenerator mineshafts(IChunkProvider provider) {

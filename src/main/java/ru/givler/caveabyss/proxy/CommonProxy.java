@@ -26,6 +26,9 @@ public class CommonProxy {
 		cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
 				ru.givler.caveabyss.entity.EntityFallingDripstone.class, "falling_dripstone", 1,
 				ru.givler.caveabyss.CaveAbyss.instance, 64, 1, true);
+		cpw.mods.fml.common.registry.EntityRegistry.registerModEntity(
+				ru.givler.caveabyss.entity.EntityFallingIcicle.class, "falling_icicle", 2,
+				ru.givler.caveabyss.CaveAbyss.instance, 64, 1, true);
 	}
 	
 	public void postInit(FMLPostInitializationEvent event) {

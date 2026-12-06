@@ -17,6 +17,7 @@ public final class PointedDripstoneRenderer implements ISimpleBlockRenderingHand
     public static void register() {
         int id = RenderingRegistry.getNextAvailableRenderId();
         BlockPointedDripstone.setRenderId(id);
+        ru.givler.caveabyss.block.BlockIcicle.setRenderId(id);
         RenderingRegistry.registerBlockHandler(new PointedDripstoneRenderer(id));
     }
 

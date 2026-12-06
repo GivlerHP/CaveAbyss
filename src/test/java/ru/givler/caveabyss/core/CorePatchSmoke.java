@@ -56,6 +56,9 @@ public final class CorePatchSmoke {
         check(new NegativeRenderTransformer(), "net.minecraft.client.renderer.Tessellator");
         check(new DeepChunkGeneratorTransformer(), "net.minecraft.world.gen.ChunkProviderGenerate");
         check(new DeepChunkGeneratorTransformer(), "net.minecraft.world.gen.feature.WorldGenDungeons");
+        check(new DeepLakeTransformer(), "net.minecraft.world.gen.feature.WorldGenLakes");
+        check(new DeepLakeTransformer(), "net.minecraft.world.gen.feature.WorldGenLiquids");
+        System.out.println("Lakes below Y=0: WorldGenLakes entry height and floor guard patched");
         check(new DeepChunkGeneratorTransformer(), "net.minecraft.world.gen.structure.StructureBoundingBox");
         check(new BopPlantSupportTransformer(), "biomesoplenty.common.blocks.BlockBOPMushroom");
         check(new BopPlantSupportTransformer(), "biomesoplenty.common.blocks.BlockMoss");
@@ -108,7 +111,7 @@ public final class CorePatchSmoke {
         stream.close();
         byte[] original = bytes.toByteArray();
         byte[] patched = transformer.transform(name, name, original);
-        if (patched == null || patched.length == 0 || patched.length == original.length)
+        if (patched == null || patched.length == 0 || java.util.Arrays.equals(patched, original))
             throw new AssertionError("Class was not patched: " + name);
         new ClassReader(patched);
         if (name.equals("net.minecraft.world.SpawnerAnimals")) {

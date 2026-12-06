@@ -30,6 +30,11 @@ public final class CaveBlocks {
     public static Block dripstoneBlock, pointedDripstone;
     public static Block[] aquamarineBuds = new Block[4];
     public static Item amethystShard;
+    public static Block mossBlock, mossCarpet, paleMossBlock, paleMossCarpet, paleHangingMoss;
+    public static Block caveVines, sporeBlossom, glowLichen, hangingRoots, rootedDirt, mud;
+    public static Block bigDripleaf, smallDripleaf, dryGrass;
+    public static Item glowBerries;
+    public static Block brittleIce, icicle, iceCrystal, packedIceBricks, chiseledPackedIce, snowBricks;
 
     private CaveBlocks() { }
 
@@ -68,6 +73,7 @@ public final class CaveBlocks {
                 .setTextureName("caveabyss:amethyst_shard");
         GameRegistry.registerItem(amethystShard, "amethyst_shard");
         magma = register(new BlockMagma(), "magma");
+        registerModernPlants();
         seagrass = new BlockSeagrass(false);
         tallSeagrass = new BlockSeagrass(true);
         GameRegistry.registerBlock(seagrass, ItemBlockSeagrass.class, "seagrass");
@@ -80,6 +86,60 @@ public final class CaveBlocks {
                 aquamarineBuds[i] = register(new BlockAmethystBud(aquamarineStages[i], i, true),
                         aquamarineStages[i]);
         }
+    }
+
+    /** Blocks ported from modern lush, dripstone and pale garden content (26.3 behaviour). */
+    private static void registerModernPlants() {
+        mossBlock = register(new BlockMoss(false), "moss_block");
+        mossCarpet = register(new BlockMossCarpet(false), "moss_carpet");
+        paleMossBlock = register(new BlockMoss(true), "pale_moss_block");
+        paleMossCarpet = register(new BlockMossCarpet(true), "pale_moss_carpet");
+        paleHangingMoss = register(new BlockHangingPlant("pale_hanging_moss", true), "pale_hanging_moss");
+        hangingRoots = register(new BlockHangingPlant("hanging_roots", false), "hanging_roots");
+        rootedDirt = register(new BlockSoil(false), "rooted_dirt");
+        mud = register(new BlockSoil(true), "mud");
+        caveVines = register(new BlockCaveVines(), "cave_vines");
+        sporeBlossom = register(new BlockSporeBlossom(), "spore_blossom");
+        glowLichen = register(new BlockGlowLichen(), "glow_lichen");
+        bigDripleaf = register(new BlockDripleaf(true), "big_dripleaf");
+        smallDripleaf = register(new BlockDripleaf(false), "small_dripleaf");
+        dryGrass = new BlockDryGrass();
+        GameRegistry.registerBlock(dryGrass, ItemBlockMeta.class, "dry_grass");
+        glowBerries = new ItemGlowBerries("glow_berries", caveVines);
+        GameRegistry.registerItem(glowBerries, "glow_berries");
+        // Plants placed by their items are not obtainable as blocks in survival.
+        caveVines.setCreativeTab(null);
+        GameRegistry.addShapedRecipe(new net.minecraft.item.ItemStack(mossCarpet, 3), "MM", 'M', mossBlock);
+        GameRegistry.addShapedRecipe(new net.minecraft.item.ItemStack(paleMossCarpet, 3), "MM", 'M', paleMossBlock);
+        GameRegistry.addShapelessRecipe(new net.minecraft.item.ItemStack(Blocks.mossy_cobblestone),
+                Blocks.cobblestone, mossBlock);
+        GameRegistry.addShapelessRecipe(new net.minecraft.item.ItemStack(Blocks.stonebrick, 1, 1),
+                new net.minecraft.item.ItemStack(Blocks.stonebrick, 1, 0), mossBlock);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new ModernBlockEvents());
+        registerIce();
+    }
+
+    /** 26.4 ice cave content. */
+    private static void registerIce() {
+        brittleIce = register(new BlockBrittleIce(), "brittle_ice");
+        icicle = register(new BlockIcicle(), "icicle");
+        iceCrystal = register(new BlockIceCrystal(), "ice_crystal");
+        packedIceBricks = iceDecor("packed_ice_bricks", Material.packedIce, 0.98F, 0.5F);
+        chiseledPackedIce = iceDecor("chiseled_packed_ice", Material.packedIce, 0.98F, 0.5F);
+        snowBricks = iceDecor("snow_bricks", Material.craftedSnow, 0.6F, 0.4F);
+        GameRegistry.addShapedRecipe(new net.minecraft.item.ItemStack(packedIceBricks, 4), "##", "##", '#', Blocks.packed_ice);
+        GameRegistry.addShapedRecipe(new net.minecraft.item.ItemStack(snowBricks, 4), "##", "##", '#', Blocks.snow);
+        GameRegistry.addShapedRecipe(new net.minecraft.item.ItemStack(chiseledPackedIce, 2), "#", "#", '#', packedIceBricks);
+    }
+
+    private static Block iceDecor(String name, Material material, float slipperiness, float hardness) {
+        Block block = new Block(material) { }
+                .setBlockName(name).setBlockTextureName("caveabyss:" + name)
+                .setHardness(hardness).setStepSound(material == Material.craftedSnow ? Block.soundTypeSnow : Block.soundTypeGlass)
+                .setCreativeTab(net.minecraft.creativetab.CreativeTabs.tabBlock);
+        block.slipperiness = slipperiness;
+        block.setHarvestLevel(material == Material.craftedSnow ? "shovel" : "pickaxe", 0);
+        return register(block, name);
     }
 
     private static Block ore(String name, Block vanilla, int level) {

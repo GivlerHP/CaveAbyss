@@ -31,11 +31,15 @@ public final class OceanCaves {
         int kelp = Block.getIdFromBlock(CaveBlocks.kelp);
         int crystal = CaveBlocks.aquamarineBuds[3] == null ? 0
                 : Block.getIdFromBlock(CaveBlocks.aquamarineBuds[3]);
+        double[] share = oceanShare(world, chunkX, chunkZ);
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             int wx = (chunkX << 4) + x, wz = (chunkZ << 4) + z;
-            if (!DeepWorldGenerator.isOcean(world.getBiomeGenForCoords(wx, wz))) continue;
-            boolean wet = flooded(seed, wx, wz);
-            for (int y = -51; y <= 14; y++) {
+            double ocean = share[(z << 4) | x];
+            if (ocean <= 0) continue;
+            // Loose flooding of ordinary caves only well inside the ocean; near the coast
+            // chambers narrow instead of ending in a wall on the biome border.
+            boolean wet = flooded(seed, wx, wz) && ocean > 0.6;
+            for (int y = -51; y <= 20; y++) {
                 if (y >= 0 && (upper == null || !wet)) break;
                 int upperIndex = ((x * 16 + z) << 8) | y;
                 if (y >= 0 && upper[upperIndex] != Blocks.stone) continue;
@@ -44,8 +48,8 @@ public final class OceanCaves {
                 int i = y < 0 ? index(x, y, z) : -1;
                 double broad = noise(seed, wx / 23.0, y / 16.0, wz / 23.0);
                 double detail = noise(seed ^ 0xA510C41L, wx / 9.0, y / 8.0, wz / 9.0);
-                double threshold = 0.60 + Math.max(0, y + 8) * 0.006;
-                if (y >= -48 && (y >= 0 || terrain[i] == stone || terrain[i] == deep)
+                double threshold = chamberThreshold(y) + (1 - ocean) * 0.35;
+                if ((y >= 0 || terrain[i] == stone || terrain[i] == deep)
                         && (y == 0 || broad * 0.72 + detail * 0.28 > threshold)) {
                     if (y < 0) terrain[i] = water;
                     else upper[upperIndex] = Blocks.water;
@@ -112,10 +116,10 @@ public final class OceanCaves {
     }
 
     public static void fillCavities(World world, int chunkX, int chunkZ, int[] terrain) {
+        // Flood ordinary caves only well inside the ocean, matching the chamber taper.
+        double[] share = oceanShare(world, chunkX, chunkZ);
         boolean[] ocean = new boolean[256];
-        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++)
-            ocean[(z << 4) | x] = isOceanBiome(world.getBiomeGenForCoords(
-                    (chunkX << 4) + x, (chunkZ << 4) + z));
+        for (int column = 0; column < 256; column++) ocean[column] = share[column] > 0.6;
         fillTerrain(world.getSeed(), chunkX, chunkZ, terrain, ocean,
                 Block.getIdFromBlock(Blocks.water), Block.getIdFromBlock(CaveBlocks.deepslate));
     }
@@ -161,9 +165,43 @@ public final class OceanCaves {
     }
 
     private static boolean broadCavity(long seed, int x, int y, int z) {
-        return y >= -48 && y < 0 && noise(seed, x / 23D, y / 16D, z / 23D) * .72
+        return y < 0 && noise(seed, x / 23D, y / 16D, z / 23D) * .72
                 + noise(seed ^ 0xA510C41L, x / 9D, y / 8D, z / 9D) * .28
-                > .60 + Math.max(0, y + 8) * .006;
+                > chamberThreshold(y);
+    }
+
+    /**
+     * Chamber threshold by height: open in the middle band, closing smoothly towards the
+     * bedrock (from Y=-40) and towards the old floor (from Y=-8), so chambers taper out well
+     * before Y=-51 and Y=20 instead of ending in flat cuts.
+     */
+    static double chamberThreshold(int y) {
+        return 0.60 + Math.max(0, y + 8) * 0.014 + Math.max(0, -40 - y) * 0.03;
+    }
+
+    /** Share of ocean biome within ~12 blocks of each column (z << 4 | x), from a 4-block grid. */
+    static double[] oceanShare(World world, int chunkX, int chunkZ) {
+        int baseX = (chunkX << 4) - 12, baseZ = (chunkZ << 4) - 12;
+        boolean[][] grid = new boolean[11][11];
+        boolean any = false;
+        for (int gx = 0; gx < 11; gx++) for (int gz = 0; gz < 11; gz++) {
+            grid[gx][gz] = DeepWorldGenerator.isOcean(world.getBiomeGenForCoords(baseX + gx * 4, baseZ + gz * 4));
+            any |= grid[gx][gz];
+        }
+        double[] share = new double[256];
+        if (!any) return share;
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+            int wet = 0, total = 0;
+            for (int gx = 0; gx < 11; gx++) for (int gz = 0; gz < 11; gz++) {
+                int dx = baseX + gx * 4 - ((chunkX << 4) + x), dz = baseZ + gz * 4 - ((chunkZ << 4) + z);
+                if (dx * dx + dz * dz > 144) continue;
+                total++;
+                if (grid[gx][gz]) wet++;
+            }
+            double t = total == 0 ? 0 : (double) wet / total;
+            share[(z << 4) | x] = t * t * (3 - 2 * t);
+        }
+        return share;
     }
 
     private static boolean roomy(int[] terrain, int x, int y, int z, int water) {

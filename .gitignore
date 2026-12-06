@@ -102,3 +102,4 @@ classes/
 /tools/inspect-angelica*.py
 /dev-libs-unused/
 /build/
+build-alt/

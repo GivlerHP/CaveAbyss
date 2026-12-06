@@ -90,8 +90,12 @@ public class BlockAmethystBud extends Block {
     }
 
     private boolean supported(World world, int x, int y, int z, int side) {
-        return side >= 0 && side < 6 && world.getBlock(x - DX[side], y - DY[side], z - DZ[side])
-                == (aquamarine ? CaveBlocks.deepslate : CaveBlocks.buddingAmethyst);
+        return side >= 0 && side < 6 && isSupport(world.getBlock(x - DX[side], y - DY[side], z - DZ[side]));
+    }
+
+    /** Block a crystal of this kind may grow from. */
+    protected boolean isSupport(Block block) {
+        return block == (aquamarine ? CaveBlocks.deepslate : CaveBlocks.buddingAmethyst);
     }
 
     @Override
