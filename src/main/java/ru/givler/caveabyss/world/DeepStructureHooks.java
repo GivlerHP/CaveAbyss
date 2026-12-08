@@ -77,21 +77,44 @@ public final class DeepStructureHooks {
         return y < 0 ? CaveBlocks.cobbledDeepslate : vanilla;
     }
 
-    private static String strayName;
-    private static boolean strayLookedUp;
+    private static final java.util.Map<String, String> MBO_MOBS = new java.util.HashMap<String, String>();
 
-    /** Spawner mob: snowy-biome dungeons get MBO's stray when MBO is loaded. */
+    /** Registered entity name of an MBO mob, or null when MBO or the mob is missing. */
+    private static String mboMob(String simpleClass) {
+        if (MBO_MOBS.containsKey(simpleClass)) return MBO_MOBS.get(simpleClass);
+        String name = null;
+        if (cpw.mods.fml.common.Loader.isModLoaded("mbo")) try {
+            Class<?> mob = Class.forName("ru.givler.mbo.entity.monster." + simpleClass);
+            Object mapped = net.minecraft.entity.EntityList.classToStringMapping.get(mob);
+            if (mapped instanceof String) name = (String) mapped;
+        } catch (ClassNotFoundException ignored) { }
+        MBO_MOBS.put(simpleClass, name);
+        return name;
+    }
+
+    /**
+     * Spawner mob by biome when MBO is loaded: strays in snowy dungeons, bogged instead of
+     * skeletons in swamps, husks and parched instead of zombies and skeletons in hot deserts.
+     */
     public static String dungeonMob(String vanilla, World world, int x, int y, int z) {
-        if (world.provider.dimensionId != 0 || !icy(world, x, z)) return vanilla;
-        if (!strayLookedUp) {
-            strayLookedUp = true;
-            if (cpw.mods.fml.common.Loader.isModLoaded("mbo")) try {
-                Class<?> stray = Class.forName("ru.givler.mbo.entity.monster.EntityMBOStray");
-                Object name = net.minecraft.entity.EntityList.classToStringMapping.get(stray);
-                if (name instanceof String) strayName = (String) name;
-            } catch (ClassNotFoundException ignored) { }
+        if (world.provider.dimensionId != 0) return vanilla;
+        String mob = null;
+        if (icy(world, x, z)) mob = mboMob("EntityMBOStray");
+        else {
+            net.minecraft.world.biome.BiomeGenBase biome = world.getBiomeGenForCoords(x, z);
+            if (biome != null && is(biome, net.minecraftforge.common.BiomeDictionary.Type.SWAMP)) {
+                if ("Skeleton".equals(vanilla)) mob = mboMob("EntityMBOBogged");
+            } else if (biome != null && is(biome, net.minecraftforge.common.BiomeDictionary.Type.SANDY)
+                    && is(biome, net.minecraftforge.common.BiomeDictionary.Type.HOT)) {
+                if ("Zombie".equals(vanilla)) mob = mboMob("EntityMBOHusk");
+                else if ("Skeleton".equals(vanilla)) mob = mboMob("EntityMBOParched");
+            }
         }
-        return strayName != null ? strayName : vanilla;
+        return mob != null ? mob : vanilla;
+    }
+
+    private static boolean is(net.minecraft.world.biome.BiomeGenBase biome, net.minecraftforge.common.BiomeDictionary.Type type) {
+        return net.minecraftforge.common.BiomeDictionary.isBiomeOfType(biome, type);
     }
 
     private static boolean icy(World world, int x, int z) {

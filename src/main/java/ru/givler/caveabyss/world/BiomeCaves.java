@@ -30,13 +30,17 @@ import ru.givler.caveabyss.block.CaveBlocks;
  * world, so there styling fades in below Y=-8 to avoid a seam at Y=0.
  */
 public final class BiomeCaves {
-    public enum Theme { NONE, DESERT, MESA, SNOWY, TAIGA, LUSH, SWAMP, MAGICAL, SPOOKY, VOLCANIC, JUNGLE, MUSHROOM, TAINT }
+    public enum Theme { NONE, DESERT, MESA, SNOWY, TAIGA, LUSH, SWAMP, MAGICAL, SPOOKY, VOLCANIC, JUNGLE, MUSHROOM, TAINT, EERIE }
 
     private static final int CELL = 48;
     private static final Map<String, Theme> BOP = new HashMap<String, Theme>();
     private static Block powderSnow, frogspawn;
     /** Thaumcraft taint: blockTaint (0 crust, 1 soil, 2 flesh) and blockTaintFibres (0 fibres, 1 grass, 2 tall, 3 spore stalk). */
     private static Block taint, taintFibres;
+    /** Thaumcraft: blockCustomPlant (2 shimmerleaf, 5 vishroom), blockCrystal (0..6 floor clusters), blockLootUrn (0..2). */
+    private static Block tcPlant, tcCrystal, tcUrn;
+    /** MBO: froglight (0..2 variants), tuff (meta 0). */
+    private static Block froglight, tuff;
     private static boolean thaumcraftLookedUp;
     private static boolean mboLookedUp;
 
@@ -67,7 +71,7 @@ public final class BiomeCaves {
         if (bop != null) return bop;
         // Thaumcraft biomes: taint gets its own caves, never the jungle-like MAGICAL look.
         if (name.equals("BiomeGenTaint")) { lookupThaumcraft(); return taint != null ? Theme.TAINT : Theme.SPOOKY; }
-        if (name.equals("BiomeGenEerie")) return Theme.SPOOKY;
+        if (name.equals("BiomeGenEerie")) return Theme.EERIE;
         if (name.equals("BiomeGenMagicalForest")) return Theme.MAGICAL;
         if (has(biome, Type.MUSHROOM)) return Theme.MUSHROOM;
         if (has(biome, Type.MESA)) return Theme.MESA;
@@ -285,6 +289,8 @@ public final class BiomeCaves {
 
     public static void line(World world, int cx, int cz, int[] terrain, Context context) {
         if (context.empty()) return;
+        lookupMbo();
+        lookupThaumcraft();
         long seed = world.getSeed();
         int stone = Block.getIdFromBlock(Blocks.stone), deep = Block.getIdFromBlock(CaveBlocks.deepslate);
         int[] original = terrain.clone();
@@ -365,6 +371,8 @@ public final class BiomeCaves {
             case SNOWY: {
                 // 26.4 ice_cave_bands: thick packed ice bands split by thin calcite seams,
                 // wavy rather than flat layers.
+                // Powder snow traps hide among the snow drifts.
+                if (floor && depth == 1 && patch < .07 && powderSnow != null) return id(powderSnow);
                 if (floor && depth == 1 && patch < .42) return id(Blocks.snow);
                 int layer = Math.floorMod((int) Math.floor(y / 2.0 + patch * 6), 8);
                 if (layer == 0) return id(CaveBlocks.calcite);
@@ -375,11 +383,27 @@ public final class BiomeCaves {
                 if (floor && depth == 1) return patch > .6 ? id(CaveBlocks.rootedDirt) : id(Blocks.dirt, patch > .4 ? 1 : 0);
                 if (ceiling && depth == 1 && patch > .55) return id(CaveBlocks.rootedDirt);
                 return -1;
-            case LUSH: case MAGICAL:
+            case MAGICAL:
+                // Arcane grotto: grassy floor for shimmerleaf, calcite veins in mossy walls.
+                if (floor && depth == 1) return patch > .6 ? id(CaveBlocks.mossBlock) : id(Blocks.grass);
+                if (floor && depth == 2) return id(Blocks.dirt);
+                if (depth == 1 && patch > .72) return id(CaveBlocks.calcite);
+                if (depth == 1 && (ceiling || patch > .45)) return id(CaveBlocks.mossBlock);
+                return -1;
+            case EERIE:
+                // Old deepslate masonry breaking through pale moss.
+                if (floor && depth == 1) return patch > .5 ? id(CaveBlocks.paleMossBlock) : id(CaveBlocks.cobbledDeepslate);
+                if (ceiling && depth == 1 && patch > .4) return id(CaveBlocks.paleMossBlock);
+                if (depth == 1 && patch > .7) return id(CaveBlocks.crackedDeepslateBricks);
+                if (depth == 1 && patch > .56) return id(CaveBlocks.deepslateBricks);
+                return -1;
+            case LUSH:
                 if (depth == 1 && (floor || ceiling || patch > .45)) return id(CaveBlocks.mossBlock);
                 if (floor && depth == 2) return patch > .5 ? id(Blocks.clay) : id(CaveBlocks.rootedDirt);
                 return -1;
             case SWAMP:
+                // Rare froglights glowing through the mud.
+                if (floor && depth == 1 && patch > .9 && froglight != null) return id(froglight, (int) (patch * 1000) % 3);
                 if (floor && depth <= 2) return id(CaveBlocks.mud);
                 if (ceiling && depth == 1) return id(CaveBlocks.rootedDirt);
                 if (depth == 1 && patch > .6) return id(Blocks.clay);
@@ -390,6 +414,8 @@ public final class BiomeCaves {
                 return -1;
             case VOLCANIC:
                 if (depth == 1 && floor && patch > .6) return id(CaveBlocks.magma);
+                // Ash-grey tuff seams between basalt layers.
+                if (tuff != null && Math.floorMod(y + (int) (patch * 4), 7) == 0) return id(tuff);
                 return id(CaveBlocks.smoothBasalt);
             case JUNGLE:
                 if (floor && depth == 1) return patch > .62 ? id(Blocks.dirt, 2) : patch > .3 ? id(CaveBlocks.mossBlock) : id(Blocks.dirt);
@@ -424,6 +450,7 @@ public final class BiomeCaves {
     public static void decorate(World world, int cx, int cz, int[] terrain, Context context) {
         if (context.empty()) return;
         lookupMbo();
+        lookupThaumcraft();
         long seed = world.getSeed();
         int water = id(Blocks.water), lava = id(Blocks.lava);
         int[] original = terrain.clone();
@@ -483,15 +510,36 @@ public final class BiomeCaves {
                 if ((ground == Blocks.dirt || ground == CaveBlocks.rootedDirt) && roll < 40)
                     terrain[i] = berryBush(hash);
                 else if (roll >= 40 && roll < 52) placeLichen(terrain, x, y, z);
+                else if (!ambient && roll < 56) fallenLog(terrain, x, y, z, hash);
                 return;
-            case LUSH: case MAGICAL:
+            case MAGICAL:
+                if (!ambient && roll < 14 && tcCrystal != null && solid(terrain, x, y - 1, z)) {
+                    terrain[i] = id(tcCrystal, (int) ((hash >>> 12) % 7)); // aspect clusters, upright by default
+                    return;
+                }
+                if (ground == Blocks.grass) {
+                    if (roll < 40) terrain[i] = tcPlant != null ? id(tcPlant, 2) : id(Blocks.red_flower, 1); // shimmerleaf
+                    else if (roll < 64) terrain[i] = tcPlant != null ? id(tcPlant, 5) : id(Blocks.red_mushroom); // vishroom
+                    else if (roll < 240) terrain[i] = id(Blocks.tallgrass, 1);
+                    else if (roll < 262) terrain[i] = id(Blocks.red_flower, 2); // allium
+                    return;
+                }
+                if (ground == CaveBlocks.mossBlock && roll < 260) terrain[i] = id(CaveBlocks.mossCarpet);
+                else if (!ambient && roll < 300) placeLichen(terrain, x, y, z);
+                return;
+            case EERIE:
+                if (ground == CaveBlocks.paleMossBlock && roll < 260) terrain[i] = id(CaveBlocks.paleMossCarpet);
+                else if (!ambient && roll < 290) terrain[i] = id(Blocks.web);
+                else if (!ambient && roll < 294 && tcUrn != null) terrain[i] = id(tcUrn, roll < 291 ? 1 : 0);
+                return;
+            case LUSH:
                 if (ground != CaveBlocks.mossBlock) return;
                 if (roll < 260) terrain[i] = id(CaveBlocks.mossCarpet);
                 else if (roll < 340) terrain[i] = id(Blocks.tallgrass, 1);
                 else if (!ambient && roll < 352 && y + 1 <= TOP - 1 && terrain[i + 256] == 0) {
                     terrain[i] = id(CaveBlocks.smallDripleaf, (int) (hash >>> 12 & 3));
                     terrain[i + 256] = id(CaveBlocks.smallDripleaf, 8 | (int) (hash >>> 12 & 3));
-                } else if (!ambient && pocket.theme == Theme.MAGICAL && roll < 380) placeLichen(terrain, x, y, z);
+                }
                 return;
             case SWAMP:
                 if (ground == CaveBlocks.mud && roll < 30) terrain[i] = id(Blocks.brown_mushroom);
@@ -500,6 +548,9 @@ public final class BiomeCaves {
             case SPOOKY:
                 if (ground == CaveBlocks.paleMossBlock && roll < 300) terrain[i] = id(CaveBlocks.paleMossCarpet);
                 else if (!ambient && roll < 320) terrain[i] = id(Blocks.web);
+                return;
+            case VOLCANIC:
+                if (!ambient && roll < 8) pillar(terrain, x, y, z, 10, id(CaveBlocks.smoothBasalt));
                 return;
             case JUNGLE:
                 if (ground != CaveBlocks.mossBlock && ground != Blocks.dirt) return;
@@ -565,6 +616,27 @@ public final class BiomeCaves {
         }
     }
 
+    /** Column of one block from the floor to a ceiling no higher than maxHeight. */
+    private static boolean pillar(int[] terrain, int x, int y, int z, int maxHeight, int state) {
+        int height = 0;
+        while (height <= maxHeight && y + height <= TOP && terrain[index(x, y + height, z)] == 0) height++;
+        if (height < 2 || height > maxHeight || !solid(terrain, x, y + height, z)) return false;
+        for (int h = 0; h < height; h++) terrain[index(x, y + h, z)] = state;
+        return true;
+    }
+
+    /** Spruce trunk lying on the floor, 3..5 long, along X or Z. */
+    private static void fallenLog(int[] terrain, int x, int y, int z, long hash) {
+        boolean alongX = (hash >>> 22 & 1) == 0;
+        int length = 3 + (int) (hash >>> 23 & 3) % 3;
+        for (int n = 0; n < length; n++) {
+            int px = alongX ? x + n : x, pz = alongX ? z : z + n;
+            if (px > 15 || pz > 15 || terrain[index(px, y, pz)] != 0 || !solid(terrain, px, y - 1, pz)) return;
+        }
+        for (int n = 0; n < length; n++)
+            terrain[index(alongX ? x + n : x, y, alongX ? z : z + n)] = id(Blocks.log, 1 | (alongX ? 4 : 8));
+    }
+
     /** Jungle log root from floor to a low ceiling, with a ripe cocoa pod on one side. */
     private static void jungleRoot(int[] terrain, int x, int y, int z, long hash) {
         if (x < 1 || x > 14 || z < 1 || z > 14) return;
@@ -610,7 +682,15 @@ public final class BiomeCaves {
         Block roof = Block.getBlockById(base(above));
         if (pocket.traits.roots > 0 && roll > 990) { terrain[i] = id(CaveBlocks.hangingRoots); return; }
         switch (pocket.theme) {
+            case EERIE:
+                if (roof == CaveBlocks.paleMossBlock && roll < 200) {
+                    int length = 1 + (int) (hash >>> 12 & 3);
+                    for (int n = 0; n < length && y - n >= -58 && terrain[index(x, y - n, z)] == 0; n++)
+                        terrain[index(x, y - n, z)] = id(CaveBlocks.paleHangingMoss);
+                } else if (pocket.radius > 0 && roll < 240) terrain[i] = id(Blocks.web);
+                return;
             case LUSH: case MAGICAL: {
+                if (pocket.theme == Theme.MAGICAL && roll >= 60 && roll < 110) { placeLichen(terrain, x, y, z); return; }
                 int blossoms = pocket.theme == Theme.MAGICAL ? 14 : 4;
                 if (roll < blossoms) { terrain[i] = id(CaveBlocks.sporeBlossom); return; }
                 if (roll < 140 && roof == CaveBlocks.mossBlock || roll < 60) {
@@ -906,6 +986,9 @@ public final class BiomeCaves {
         Block soil = GameRegistry.findBlock("Thaumcraft", "blockTaint");
         Block fibres = GameRegistry.findBlock("Thaumcraft", "blockTaintFibres");
         if (soil != null && fibres != null) { taint = soil; taintFibres = fibres; }
+        tcPlant = GameRegistry.findBlock("Thaumcraft", "blockCustomPlant");
+        tcCrystal = GameRegistry.findBlock("Thaumcraft", "blockCrystal");
+        tcUrn = GameRegistry.findBlock("Thaumcraft", "blockLootUrn");
     }
 
     private static void lookupMbo() {
@@ -915,6 +998,8 @@ public final class BiomeCaves {
         // MBO already ports powder snow (freezing, bucket) and frogspawn (frogs); reuse them.
         powderSnow = GameRegistry.findBlock("mbo", "powder_snow");
         frogspawn = GameRegistry.findBlock("mbo", "frogspawn");
+        froglight = GameRegistry.findBlock("mbo", "froglight");
+        tuff = GameRegistry.findBlock("mbo", "BlockTuff");
     }
 
     private static long mix(long seed, int x, int y, int z) {
