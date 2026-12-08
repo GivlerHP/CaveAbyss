@@ -30,11 +30,14 @@ import ru.givler.caveabyss.block.CaveBlocks;
  * world, so there styling fades in below Y=-8 to avoid a seam at Y=0.
  */
 public final class BiomeCaves {
-    public enum Theme { NONE, DESERT, MESA, SNOWY, TAIGA, LUSH, SWAMP, MAGICAL, SPOOKY, VOLCANIC }
+    public enum Theme { NONE, DESERT, MESA, SNOWY, TAIGA, LUSH, SWAMP, MAGICAL, SPOOKY, VOLCANIC, JUNGLE, MUSHROOM, TAINT }
 
     private static final int CELL = 48;
     private static final Map<String, Theme> BOP = new HashMap<String, Theme>();
     private static Block powderSnow, frogspawn;
+    /** Thaumcraft taint: blockTaint (0 crust, 1 soil, 2 flesh) and blockTaintFibres (0 fibres, 1 grass, 2 tall, 3 spore stalk). */
+    private static Block taint, taintFibres;
+    private static boolean thaumcraftLookedUp;
     private static boolean mboLookedUp;
 
     static {
@@ -44,8 +47,9 @@ public final class BiomeCaves {
         bop(Theme.MESA, "Canyon", "CanyonRavine", "Outback", "Brushland", "XericShrubland");
         bop(Theme.SWAMP, "Bayou", "Bog", "Fen", "Marsh", "LushSwamp", "Quagmire", "Wetland",
                 "LandOfLakesMarsh", "Sludgepit", "Mangrove");
-        bop(Theme.LUSH, "Rainforest", "TropicalRainforest", "BambooForest", "Tropics", "Oasis", "LushDesert",
-                "EucalyptusForest");
+        bop(Theme.JUNGLE, "Rainforest", "TropicalRainforest", "BambooForest", "Tropics");
+        bop(Theme.LUSH, "Oasis", "LushDesert", "EucalyptusForest");
+        bop(Theme.MUSHROOM, "FungiForest");
         bop(Theme.TAIGA, "ConiferousForest", "BorealForest", "SpruceWoods", "MapleWoods", "Shield");
         bop(Theme.SNOWY, "Arctic", "ConiferousForestSnow", "FrostForest", "Glacier", "Tundra", "Alps");
     }
@@ -58,12 +62,18 @@ public final class BiomeCaves {
 
     public static Theme classify(BiomeGenBase biome) {
         if (biome == null || OceanCaves.isOceanBiome(biome) || MountainCaves.isMountain(biome)) return Theme.NONE;
-        Theme bop = BOP.get(biome.getClass().getSimpleName());
+        String name = biome.getClass().getSimpleName();
+        Theme bop = BOP.get(name);
         if (bop != null) return bop;
+        // Thaumcraft biomes: taint gets its own caves, never the jungle-like MAGICAL look.
+        if (name.equals("BiomeGenTaint")) { lookupThaumcraft(); return taint != null ? Theme.TAINT : Theme.SPOOKY; }
+        if (name.equals("BiomeGenEerie")) return Theme.SPOOKY;
+        if (name.equals("BiomeGenMagicalForest")) return Theme.MAGICAL;
+        if (has(biome, Type.MUSHROOM)) return Theme.MUSHROOM;
         if (has(biome, Type.MESA)) return Theme.MESA;
         if (has(biome, Type.SNOWY)) return Theme.SNOWY;
         if (has(biome, Type.SWAMP)) return Theme.SWAMP;
-        if (has(biome, Type.JUNGLE)) return Theme.LUSH;
+        if (has(biome, Type.JUNGLE)) return Theme.JUNGLE;
         if (has(biome, Type.SPOOKY)) return Theme.SPOOKY;
         if (has(biome, Type.MAGICAL)) return Theme.MAGICAL;
         if (has(biome, Type.SANDY) && !has(biome, Type.BEACH) && (has(biome, Type.HOT) || has(biome, Type.DRY)))
@@ -113,6 +123,8 @@ public final class BiomeCaves {
         /** Biome ambience: every cave in a themed biome may get light styling, same shape. */
         final Pocket[] ambientPocket = new Pocket[256];
         final double[] ambient = new double[256];
+        /** Column lies in Thaumcraft's taint biome (exact, not jittered): taint blocks spread the biome. */
+        final boolean[] taintColumn = new boolean[256];
         boolean upper;
         int[] surface;
         boolean[] mountain;
@@ -170,6 +182,8 @@ public final class BiomeCaves {
             int jx = (int) (12 * (DeepWorldGenerator.noise(seed ^ 0xB10E1L, wx0 / 20D, 0, wz0 / 20D) - .5));
             int jz = (int) (12 * (DeepWorldGenerator.noise(seed ^ 0xB10E2L, wx0 / 20D, 0, wz0 / 20D) - .5));
             BiomeGenBase biome = world.getBiomeGenForCoords(wx0 + jx, wz0 + jz);
+            BiomeGenBase exact = world.getBiomeGenForCoords(wx0, wz0);
+            context.taintColumn[z * 16 + x] = exact != null && exact.getClass().getSimpleName().equals("BiomeGenTaint");
             Pocket ambient = ambience.get(biome);
             if (ambient == null && !ambience.containsKey(biome)) {
                 Theme theme = classify(biome);
@@ -297,7 +311,7 @@ public final class BiomeCaves {
                 boolean floor = original[i + 256] == 0;
                 boolean ceiling = original[i - 256] == 0;
                 double patch = DeepWorldGenerator.noise(seed ^ 0x11E5L ^ pocket.theme.ordinal(), wx / 7D, y / 5D, wz / 7D);
-                int replacement = lining(pocket, y, depth, floor, ceiling, patch);
+                int replacement = lining(pocket, y, depth, floor, ceiling, patch, context.taintColumn[z * 16 + x]);
                 if (replacement >= 0) terrain[i] = replacement;
             }
         }
@@ -333,7 +347,8 @@ public final class BiomeCaves {
 
     private static final int[] MESA_BANDS = {1, 1, 4, 0, 14, 1, 12, 8, 1, 4};
 
-    private static int lining(Pocket pocket, int y, int depth, boolean floor, boolean ceiling, double patch) {
+    private static int lining(Pocket pocket, int y, int depth, boolean floor, boolean ceiling, double patch,
+                              boolean taintColumn) {
         BiomeTraits traits = pocket.traits;
         // Distinctive surface soil (BoP dried dirt, ash, etc.) echoes on cave floors.
         if (traits.soil != null && floor && depth == 1 && patch > .35) return id(traits.soil);
@@ -376,6 +391,29 @@ public final class BiomeCaves {
             case VOLCANIC:
                 if (depth == 1 && floor && patch > .6) return id(CaveBlocks.magma);
                 return id(CaveBlocks.smoothBasalt);
+            case JUNGLE:
+                if (floor && depth == 1) return patch > .62 ? id(Blocks.dirt, 2) : patch > .3 ? id(CaveBlocks.mossBlock) : id(Blocks.dirt);
+                if (floor && depth == 2) return id(Blocks.dirt);
+                if (depth == 1 && (ceiling || patch > .4)) return patch > .66 ? id(Blocks.mossy_cobblestone) : id(CaveBlocks.mossBlock);
+                return -1;
+            case MUSHROOM:
+                if (floor && depth == 1) return id(Blocks.mycelium);
+                if (floor && depth == 2) return id(Blocks.dirt);
+                // Patches of giant-mushroom flesh grown into the walls.
+                if (depth == 1 && patch > .68) return id(patch > .8 ? Blocks.red_mushroom_block : Blocks.brown_mushroom_block, 14);
+                if (ceiling && depth == 1 && patch > .45) return id(Blocks.dirt);
+                return -1;
+            case TAINT:
+                if (!taintColumn) {
+                    // Pocket rim under a healthy biome: scorched, lifeless rock, but no live taint.
+                    if (floor && depth == 1) return patch > .7 ? id(Blocks.gravel) : patch > .4 ? id(Blocks.dirt, 1) : -1;
+                    return -1;
+                }
+                // Fibres die when every neighbour is taint, so plain rock is left between patches.
+                if (floor && depth == 1) return patch > .78 ? id(taint, 0) : patch > .48 ? id(taint, 1) : -1;
+                if (floor && depth == 2 && patch > .6) return id(taint, 1);
+                if (depth == 1 && patch > .64) return id(taint, 2);
+                return -1;
             default:
                 return -1;
         }
@@ -402,8 +440,9 @@ public final class BiomeCaves {
                 long hash = mix(seed ^ pocket.seed, wx, y, wz);
                 if (!patch(seed ^ 0xFADFL, wx, y, wz, weight)) continue;
                 int below = original[i - 256], above = original[i + 256];
-                if (below != 0 && below != water && below != lava) decorateFloor(pocket, terrain, x, y, z, below, hash);
-                else if (above != 0 && above != water && above != lava) decorateCeiling(pocket, terrain, x, y, z, above, hash);
+                boolean tainted = context.taintColumn[z * 16 + x];
+                if (below != 0 && below != water && below != lava) decorateFloor(pocket, terrain, x, y, z, below, hash, tainted);
+                else if (above != 0 && above != water && above != lava) decorateCeiling(pocket, terrain, x, y, z, above, hash, tainted);
             }
         }
         for (Pocket pocket : context.pockets) {
@@ -414,7 +453,8 @@ public final class BiomeCaves {
 
     private static int base(int state) { return state & 0xFFFF; }
 
-    private static void decorateFloor(Pocket pocket, int[] terrain, int x, int y, int z, int below, long hash) {
+    private static void decorateFloor(Pocket pocket, int[] terrain, int x, int y, int z, int below, long hash,
+                                      boolean taintColumn) {
         int i = index(x, y, z);
         int roll = (int) (hash & 1023);
         // Biome ambience keeps to the theme's main motif; accents belong to pockets.
@@ -461,11 +501,109 @@ public final class BiomeCaves {
                 if (ground == CaveBlocks.paleMossBlock && roll < 300) terrain[i] = id(CaveBlocks.paleMossCarpet);
                 else if (!ambient && roll < 320) terrain[i] = id(Blocks.web);
                 return;
+            case JUNGLE:
+                if (ground != CaveBlocks.mossBlock && ground != Blocks.dirt) return;
+                if (roll < 190) terrain[i] = id(Blocks.tallgrass, 2); // fern
+                else if (roll < 250) terrain[i] = id(Blocks.tallgrass, 1);
+                else if (!ambient && roll < 256) terrain[i] = id(Blocks.melon_block);
+                else if (!ambient && roll < 262) jungleRoot(terrain, x, y, z, hash);
+                return;
+            case MUSHROOM:
+                if (ground != Blocks.mycelium) return;
+                if (!ambient && roll < 5) { giantMushroom(terrain, x, y, z, hash); return; }
+                if (roll < 70) terrain[i] = id((hash >>> 12 & 1) == 0 ? Blocks.brown_mushroom : Blocks.red_mushroom);
+                else if (roll < 110 && BiomeTraits.bopMushrooms != null)
+                    // BoP: toadstool, portobello, blue milk cap, glowshroom.
+                    terrain[i] = id(BiomeTraits.bopMushrooms, (int) (hash >>> 12 & 3));
+                else if (roll < 120) placeLichen(terrain, x, y, z);
+                return;
+            case TAINT:
+                if (!taintColumn) {
+                    if (roll < 14 && (ground == Blocks.dirt || ground == Blocks.gravel)) terrain[i] = id(Blocks.deadbush);
+                    return;
+                }
+                // Fibres must touch a non-taint block, or they wither on the next neighbour update.
+                if (ground == taint) return;
+                if (roll < 190) terrain[i] = id(taintFibres, 1);
+                else if (roll < 250) terrain[i] = id(taintFibres, 2);
+                else if (!ambient && roll < 258) terrain[i] = id(taintFibres, 3);
+                else if (roll < 300) terrain[i] = id(taintFibres, 0);
+                return;
             default:
         }
     }
 
-    private static void decorateCeiling(Pocket pocket, int[] terrain, int x, int y, int z, int above, long hash) {
+    /** Solid, opaque block in the generation array (vines and cocoa need a full face). */
+    private static boolean solid(int[] terrain, int x, int y, int z) {
+        if (x < 0 || x > 15 || z < 0 || z > 15 || y < -64 || y > TOP) return false;
+        int state = terrain[index(x, y, z)];
+        return state != 0 && Block.getBlockById(base(state)).isOpaqueCube();
+    }
+
+    /** Vanilla vine side bits: 1 = wall at z+1, 2 = x-1, 4 = z-1, 8 = x+1. */
+    private static int vineSide(int[] terrain, int x, int y, int z, long hash) {
+        int[] sides = {1, 2, 4, 8};
+        int start = (int) (hash >>> 24 & 3);
+        for (int n = 0; n < 4; n++) {
+            int side = sides[(start + n) & 3];
+            int dx = side == 2 ? -1 : side == 8 ? 1 : 0, dz = side == 1 ? 1 : side == 4 ? -1 : 0;
+            if (solid(terrain, x + dx, y, z + dz)) return side;
+        }
+        return 0;
+    }
+
+    /** Jungle vine curtain from a ceiling corner down the wall while the wall continues. */
+    private static void vineCurtain(int[] terrain, int x, int y, int z, long hash) {
+        int side = vineSide(terrain, x, y, z, hash);
+        if (side == 0) return;
+        int dx = side == 2 ? -1 : side == 8 ? 1 : 0, dz = side == 1 ? 1 : side == 4 ? -1 : 0;
+        int length = 3 + (int) (hash >>> 14 & 7);
+        for (int n = 0; n < length && y - n >= -58; n++) {
+            int at = index(x, y - n, z);
+            if (terrain[at] != 0 || !solid(terrain, x + dx, y - n, z + dz)) break;
+            terrain[at] = id(Blocks.vine, side);
+        }
+    }
+
+    /** Jungle log root from floor to a low ceiling, with a ripe cocoa pod on one side. */
+    private static void jungleRoot(int[] terrain, int x, int y, int z, long hash) {
+        if (x < 1 || x > 14 || z < 1 || z > 14) return;
+        int height = 0;
+        while (height <= 6 && y + height <= TOP && terrain[index(x, y + height, z)] == 0) height++;
+        if (height < 2 || height > 6 || !solid(terrain, x, y + height, z)) return;
+        for (int h = 0; h < height; h++) terrain[index(x, y + h, z)] = id(Blocks.log, 3);
+        // Cocoa direction: the log lies at dir 0 = z+1, 1 = x-1, 2 = z-1, 3 = x+1 from the pod.
+        int dir = (int) (hash >>> 26 & 3);
+        int px = x + (dir == 1 ? 1 : dir == 3 ? -1 : 0), pz = z + (dir == 0 ? -1 : dir == 2 ? 1 : 0);
+        int py = y + Math.min(height - 1, 1);
+        if (terrain[index(px, py, pz)] == 0) terrain[index(px, py, pz)] = id(Blocks.cocoa, dir | 8);
+    }
+
+    /** Giant brown (flat cap) or red (domed cap) mushroom, only where all of it fits in the chunk. */
+    private static void giantMushroom(int[] terrain, int x, int y, int z, long hash) {
+        if (x < 2 || x > 13 || z < 2 || z > 13) return;
+        boolean red = (hash >>> 18 & 1) == 0;
+        int height = 4 + (int) (hash >>> 20 & 3);
+        if (y + height + 1 > TOP) return;
+        Block block = red ? Blocks.red_mushroom_block : Blocks.brown_mushroom_block;
+        List<int[]> cap = new ArrayList<int[]>();
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+            boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
+            boolean rim = Math.abs(dx) == 2 || Math.abs(dz) == 2;
+            if (corner) continue;
+            if (!red) cap.add(new int[]{dx, height, dz});
+            else if (rim) { cap.add(new int[]{dx, height - 1, dz}); cap.add(new int[]{dx, height - 2, dz}); }
+            else cap.add(new int[]{dx, height, dz});
+        }
+        for (int h = 0; h < height; h++) if (terrain[index(x, y + h, z)] != 0) return;
+        for (int[] c : cap) if (terrain[index(x + c[0], y + c[1], z + c[2])] != 0) return;
+        if (terrain[index(x, y + height + 1, z)] != 0 && !solid(terrain, x, y + height + 1, z)) return;
+        for (int h = 0; h < height; h++) terrain[index(x, y + h, z)] = id(block, 10); // stem
+        for (int[] c : cap) terrain[index(x + c[0], y + c[1], z + c[2])] = id(block, 14);
+    }
+
+    private static void decorateCeiling(Pocket pocket, int[] terrain, int x, int y, int z, int above, long hash,
+                                        boolean taintColumn) {
         int i = index(x, y, z);
         int roll = (int) (hash & 1023);
         if (pocket.radius == 0) roll = Math.min(1023, roll * 2 + 60);
@@ -486,6 +624,23 @@ public final class BiomeCaves {
                 }
                 return;
             }
+            case JUNGLE:
+                if (roll < 3) { terrain[i] = id(CaveBlocks.sporeBlossom); return; }
+                // Curtains of vines down the walls; cave vines hang in the open.
+                if (roll < 420 && vineSide(terrain, x, y, z, hash) != 0) { vineCurtain(terrain, x, y, z, hash); return; }
+                if (roll < 90) {
+                    int length = 2 + (int) (hash >>> 12 & 7);
+                    for (int n = 0; n < length && y - n >= -58 && terrain[index(x, y - n, z)] == 0; n++)
+                        terrain[index(x, y - n, z)] = id(CaveBlocks.caveVines, (mix(hash, x, n, z) % 4) == 0 ? 1 : 0);
+                }
+                return;
+            case MUSHROOM:
+                if (roll < 60) placeLichen(terrain, x, y, z);
+                else if (roof == Blocks.dirt && roll < 200) terrain[i] = id(CaveBlocks.hangingRoots);
+                return;
+            case TAINT:
+                if (taintColumn && roof != taint && roll < 200) terrain[i] = id(taintFibres, 0);
+                return;
             case TAIGA: case SWAMP:
                 if (roof == CaveBlocks.rootedDirt && roll < 300) terrain[i] = id(CaveBlocks.hangingRoots);
                 else if (roll < 330) placeLichen(terrain, x, y, z);
@@ -535,7 +690,7 @@ public final class BiomeCaves {
         if (traits.lavaLakes > 0 || pocket.theme == Theme.VOLCANIC) { kinds.add(PoolKind.LAVA); kinds.add(PoolKind.LAVA); }
         if (pocket.theme == Theme.SNOWY) { kinds.add(PoolKind.ICE); kinds.add(PoolKind.ICE); }
         if (traits.waterLakes > 0 || pocket.theme == Theme.LUSH || pocket.theme == Theme.MAGICAL
-                || pocket.theme == Theme.SWAMP) { kinds.add(PoolKind.WATER); kinds.add(PoolKind.WATER); }
+                || pocket.theme == Theme.SWAMP || pocket.theme == Theme.JUNGLE || pocket.theme == Theme.MUSHROOM) { kinds.add(PoolKind.WATER); kinds.add(PoolKind.WATER); }
         if (kinds.isEmpty()) return;
         Random random = new Random(pocket.seed ^ ((long) cx * 341873128712L) ^ ((long) cz * 132897987541L));
         int attempts = 3 + kinds.size();
@@ -578,7 +733,7 @@ public final class BiomeCaves {
                     break;
                 default:
                     terrain[at] = id(Blocks.water);
-                    if (pocket.theme == Theme.LUSH || pocket.theme == Theme.MAGICAL) {
+                    if (pocket.theme == Theme.LUSH || pocket.theme == Theme.MAGICAL || pocket.theme == Theme.JUNGLE) {
                         terrain[at - 256] = id(Blocks.clay);
                         if (random.nextInt(4) == 0 && floorY + 4 <= TOP - 2) {
                             int height = 2 + random.nextInt(3), facing = random.nextInt(4);
@@ -742,6 +897,15 @@ public final class BiomeCaves {
             if (terrain[index(nx, y, nz)] == 0 && terrain[index(nx, y - 1, nz)] == 0) return false;
         }
         return true;
+    }
+
+    private static void lookupThaumcraft() {
+        if (thaumcraftLookedUp) return;
+        thaumcraftLookedUp = true;
+        if (!Loader.isModLoaded("Thaumcraft")) return;
+        Block soil = GameRegistry.findBlock("Thaumcraft", "blockTaint");
+        Block fibres = GameRegistry.findBlock("Thaumcraft", "blockTaintFibres");
+        if (soil != null && fibres != null) { taint = soil; taintFibres = fibres; }
     }
 
     private static void lookupMbo() {

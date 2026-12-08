@@ -24,7 +24,7 @@ public final class BiomeTraits {
     private static final Map<Integer, BiomeTraits> CACHE = new HashMap<Integer, BiomeTraits>();
     private static Field decoratorField;
     private static boolean blocksLookedUp;
-    static Block poison, bopMud, driedDirt;
+    static Block poison, bopMud, driedDirt, bopMushrooms;
 
     int poisonLakes, waterLakes, lavaLakes, mud, cobwebs, roots, berries, dryPlants, lilies, spikes;
     boolean quicksand;
@@ -118,6 +118,7 @@ public final class BiomeTraits {
         if (Loader.isModLoaded("BiomesOPlenty")) {
             bopMud = GameRegistry.findBlock("BiomesOPlenty", "mud");       // meta 1 = quicksand
             driedDirt = GameRegistry.findBlock("BiomesOPlenty", "driedDirt");
+            bopMushrooms = GameRegistry.findBlock("BiomesOPlenty", "mushrooms");
         }
     }
 }
