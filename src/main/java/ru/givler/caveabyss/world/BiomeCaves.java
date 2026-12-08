@@ -34,13 +34,13 @@ public final class BiomeCaves {
 
     private static final int CELL = 48;
     private static final Map<String, Theme> BOP = new HashMap<String, Theme>();
-    private static Block powderSnow, frogspawn;
+    static Block powderSnow, frogspawn;
     /** Thaumcraft taint: blockTaint (0 crust, 1 soil, 2 flesh) and blockTaintFibres (0 fibres, 1 grass, 2 tall, 3 spore stalk). */
-    private static Block taint, taintFibres;
+    static Block taint, taintFibres;
     /** Thaumcraft: blockCustomPlant (2 shimmerleaf, 5 vishroom), blockCrystal (0..6 floor clusters), blockLootUrn (0..2). */
-    private static Block tcPlant, tcCrystal, tcUrn;
+    static Block tcPlant, tcCrystal, tcUrn;
     /** MBO: froglight (0..2 variants), tuff (meta 0). */
-    private static Block froglight, tuff;
+    static Block froglight, tuff;
     private static boolean thaumcraftLookedUp;
     private static boolean mboLookedUp;
 
@@ -348,8 +348,8 @@ public final class BiomeCaves {
         return mf2BerryBush == null ? 0 : id(mf2BerryBush, (int) (hash >>> 12 & 1));
     }
 
-    private static int id(Block block) { return Block.getIdFromBlock(block); }
-    private static int id(Block block, int meta) { return Block.getIdFromBlock(block) | meta << 16; }
+    static int id(Block block) { return Block.getIdFromBlock(block); }
+    static int id(Block block, int meta) { return Block.getIdFromBlock(block) | meta << 16; }
 
     private static final int[] MESA_BANDS = {1, 1, 4, 0, 14, 1, 12, 8, 1, 4};
 
@@ -585,14 +585,14 @@ public final class BiomeCaves {
     }
 
     /** Solid, opaque block in the generation array (vines and cocoa need a full face). */
-    private static boolean solid(int[] terrain, int x, int y, int z) {
+    static boolean solid(int[] terrain, int x, int y, int z) {
         if (x < 0 || x > 15 || z < 0 || z > 15 || y < -64 || y > TOP) return false;
         int state = terrain[index(x, y, z)];
         return state != 0 && Block.getBlockById(base(state)).isOpaqueCube();
     }
 
     /** Vanilla vine side bits: 1 = wall at z+1, 2 = x-1, 4 = z-1, 8 = x+1. */
-    private static int vineSide(int[] terrain, int x, int y, int z, long hash) {
+    static int vineSide(int[] terrain, int x, int y, int z, long hash) {
         int[] sides = {1, 2, 4, 8};
         int start = (int) (hash >>> 24 & 3);
         for (int n = 0; n < 4; n++) {
@@ -604,7 +604,7 @@ public final class BiomeCaves {
     }
 
     /** Jungle vine curtain from a ceiling corner down the wall while the wall continues. */
-    private static void vineCurtain(int[] terrain, int x, int y, int z, long hash) {
+    static void vineCurtain(int[] terrain, int x, int y, int z, long hash) {
         int side = vineSide(terrain, x, y, z, hash);
         if (side == 0) return;
         int dx = side == 2 ? -1 : side == 8 ? 1 : 0, dz = side == 1 ? 1 : side == 4 ? -1 : 0;
@@ -652,7 +652,7 @@ public final class BiomeCaves {
     }
 
     /** Giant brown (flat cap) or red (domed cap) mushroom, only where all of it fits in the chunk. */
-    private static void giantMushroom(int[] terrain, int x, int y, int z, long hash) {
+    static void giantMushroom(int[] terrain, int x, int y, int z, long hash) {
         if (x < 2 || x > 13 || z < 2 || z > 13) return;
         boolean red = (hash >>> 18 & 1) == 0;
         int height = 4 + (int) (hash >>> 20 & 3);
@@ -979,7 +979,7 @@ public final class BiomeCaves {
         return true;
     }
 
-    private static void lookupThaumcraft() {
+    static void lookupThaumcraft() {
         if (thaumcraftLookedUp) return;
         thaumcraftLookedUp = true;
         if (!Loader.isModLoaded("Thaumcraft")) return;
@@ -991,7 +991,7 @@ public final class BiomeCaves {
         tcUrn = GameRegistry.findBlock("Thaumcraft", "blockLootUrn");
     }
 
-    private static void lookupMbo() {
+    static void lookupMbo() {
         if (mboLookedUp) return;
         mboLookedUp = true;
         if (!Loader.isModLoaded("mbo")) return;
@@ -1002,7 +1002,7 @@ public final class BiomeCaves {
         tuff = GameRegistry.findBlock("mbo", "BlockTuff");
     }
 
-    private static long mix(long seed, int x, int y, int z) {
+    static long mix(long seed, int x, int y, int z) {
         long n = seed ^ (x * 341873128712L) ^ (z * 132897987541L) ^ (y * 73428767L);
         n = (n ^ n >>> 30) * 0xbf58476d1ce4e5b9L;
         n = (n ^ n >>> 27) * 0x94d049bb133111ebL;
