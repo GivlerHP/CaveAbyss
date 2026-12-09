@@ -119,7 +119,7 @@ public final class DeepWorldGenerator {
         MountainCaves.decorate(world, chunkX, chunkZ, terrain);
         System.arraycopy(terrain, 0, full, 0, terrain.length);
         BiomeCaves.decorate(world, chunkX, chunkZ, full, pockets);
-        // Rare hand-shaped caves (grotto, rift, hive, temple, cathedral, oasis) override the styling.
+        // Rare hand-shaped caves (grotto, lake, hive, temple, cathedral, oasis) override the styling.
         RareCaves.generate(world, chunkX, chunkZ, full);
         System.arraycopy(full, 0, terrain, 0, terrain.length);
         if (newChunk) {

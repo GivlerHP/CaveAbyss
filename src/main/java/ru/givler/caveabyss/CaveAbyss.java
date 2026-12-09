@@ -48,6 +48,7 @@ public class CaveAbyss {
 			net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(
 					new ru.givler.caveabyss.integration.mf2.DeepHarvestSpeed());
 		MinusOneNetwork.init();
+		cpw.mods.fml.common.registry.GameRegistry.registerWorldGenerator(new ru.givler.caveabyss.world.CaveStructures(), 100);
 		proxy.preInit(event);
 	}
 	
@@ -56,6 +57,11 @@ public class CaveAbyss {
 		proxy.init(event);
 	}
 	
+	@EventHandler
+	public void serverStarting(cpw.mods.fml.common.event.FMLServerStartingEvent event) {
+		event.registerServerCommand(new ru.givler.caveabyss.command.CommandCaveAbyss());
+	}
+
 	@EventHandler
 	public void postInit(FMLPostInitializationEvent event) {
 		ThaumcraftIntegration.postInit();

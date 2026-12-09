@@ -35,7 +35,7 @@ public final class BiomeCaves {
     private static final int CELL = 48;
     private static final Map<String, Theme> BOP = new HashMap<String, Theme>();
     static Block powderSnow, frogspawn;
-    /** Thaumcraft taint: blockTaint (0 crust, 1 soil, 2 flesh) and blockTaintFibres (0 fibres, 1 grass, 2 tall, 3 spore stalk). */
+    /** Thaumcraft taint: blockTaint (0 crust, 1 soil; flesh is never used) and blockTaintFibres (0 fibres, 1 grass, 2 tall, 3 spore stalk). */
     static Block taint, taintFibres;
     /** Thaumcraft: blockCustomPlant (2 shimmerleaf, 5 vishroom), blockCrystal (0..6 floor clusters), blockLootUrn (0..2). */
     static Block tcPlant, tcCrystal, tcUrn;
@@ -215,6 +215,39 @@ public final class BiomeCaves {
             }
         }
         return context;
+    }
+
+    /** Theme names for /caveabyss locate, lower case, without NONE. */
+    public static String[] themeNames() {
+        Theme[] themes = Theme.values();
+        String[] names = new String[themes.length - 1];
+        for (int i = 1; i < themes.length; i++) names[i - 1] = themes[i].name().toLowerCase(java.util.Locale.ROOT);
+        return names;
+    }
+
+    /**
+     * Nearest themed pocket (spiral over cells) of the named theme: {x, y, z, carvesRooms 0/1, radius}.
+     * Pockets that carve rooms are preferred within the same ring, since styling-only ones just
+     * dress whatever caves pass through.
+     */
+    public static int[] locate(World world, String themeName, int fromX, int fromZ, int maxRings) {
+        Theme wanted = Theme.valueOf(themeName.toUpperCase(java.util.Locale.ROOT));
+        long seed = world.getSeed();
+        int cgx = Math.floorDiv(fromX, CELL), cgz = Math.floorDiv(fromZ, CELL);
+        for (int r = 0; r <= maxRings; r++) {
+            Pocket best = null;
+            double bestScore = Double.MAX_VALUE;
+            for (int gx = cgx - r; gx <= cgx + r; gx++) for (int gz = cgz - r; gz <= cgz + r; gz++) {
+                if (Math.max(Math.abs(gx - cgx), Math.abs(gz - cgz)) != r) continue;
+                Pocket pocket = pocket(world, seed, gx, gz);
+                if (pocket == null || pocket.theme != wanted) continue;
+                double score = Math.hypot(pocket.x - fromX, pocket.z - fromZ) + (pocket.rooms ? 0 : CELL);
+                if (score < bestScore) { bestScore = score; best = pocket; }
+            }
+            if (best != null)
+                return new int[]{(int) best.x, (int) best.y, (int) best.z, best.rooms ? 1 : 0, (int) best.radius};
+        }
+        return null;
     }
 
     private static Pocket pocket(World world, long seed, int gx, int gz) {
@@ -438,7 +471,8 @@ public final class BiomeCaves {
                 // Fibres die when every neighbour is taint, so plain rock is left between patches.
                 if (floor && depth == 1) return patch > .78 ? id(taint, 0) : patch > .48 ? id(taint, 1) : -1;
                 if (floor && depth == 2 && patch > .6) return id(taint, 1);
-                if (depth == 1 && patch > .64) return id(taint, 2);
+                // Sparse tainted soil on walls; no flesh blocks in caves.
+                if (depth == 1 && patch > .72) return id(taint, 1);
                 return -1;
             default:
                 return -1;

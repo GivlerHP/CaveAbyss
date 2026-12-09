@@ -31,7 +31,8 @@ public final class CaveAbyssCorePlugin implements IFMLLoadingPlugin {
                 "ru.givler.caveabyss.core.CauldronBukkitTransformer",
                 "ru.givler.caveabyss.core.BopPlantSupportTransformer",
                 "ru.givler.caveabyss.core.NeodymiumHeightTransformer",
-                "ru.givler.caveabyss.core.AngelicaHeightTransformer"
+                "ru.givler.caveabyss.core.AngelicaHeightTransformer",
+                "ru.givler.caveabyss.core.NeiHeightTransformer"
         };
     }
 
