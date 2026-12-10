@@ -79,16 +79,27 @@ public final class DeepStructureHooks {
 
     private static final java.util.Map<String, String> MBO_MOBS = new java.util.HashMap<String, String>();
 
-    /** Registered entity name of an MBO mob, or null when MBO or the mob is missing. */
-    private static String mboMob(String simpleClass) {
-        if (MBO_MOBS.containsKey(simpleClass)) return MBO_MOBS.get(simpleClass);
+    /**
+     * Registered entity name of an MBO mob by its API species id ("stray", "husk"...), or null
+     * when MBO or the mob is missing. Older MBO without api.entity: by class name.
+     */
+    private static String mboMob(String species, String legacyClass) {
+        if (MBO_MOBS.containsKey(species)) return MBO_MOBS.get(species);
         String name = null;
-        if (cpw.mods.fml.common.Loader.isModLoaded("mbo")) try {
-            Class<?> mob = Class.forName("ru.givler.mbo.entity.monster." + simpleClass);
-            Object mapped = net.minecraft.entity.EntityList.classToStringMapping.get(mob);
-            if (mapped instanceof String) name = (String) mapped;
-        } catch (ClassNotFoundException ignored) { }
-        MBO_MOBS.put(simpleClass, name);
+        if (cpw.mods.fml.common.Loader.isModLoaded("mbo")) {
+            try {
+                Object mapped = Class.forName("ru.givler.mbo.api.entity.MboEntities")
+                        .getMethod("getEntityName", String.class).invoke(null, species);
+                if (mapped instanceof String) name = (String) mapped;
+            } catch (ReflectiveOperationException api) {
+                try {
+                    Class<?> mob = Class.forName("ru.givler.mbo.entity.monster." + legacyClass);
+                    Object mapped = net.minecraft.entity.EntityList.classToStringMapping.get(mob);
+                    if (mapped instanceof String) name = (String) mapped;
+                } catch (ClassNotFoundException ignored) { }
+            }
+        }
+        MBO_MOBS.put(species, name);
         return name;
     }
 
@@ -99,15 +110,15 @@ public final class DeepStructureHooks {
     public static String dungeonMob(String vanilla, World world, int x, int y, int z) {
         if (world.provider.dimensionId != 0) return vanilla;
         String mob = null;
-        if (icy(world, x, z)) mob = mboMob("EntityMBOStray");
+        if (icy(world, x, z)) mob = mboMob("stray", "EntityMBOStray");
         else {
             net.minecraft.world.biome.BiomeGenBase biome = world.getBiomeGenForCoords(x, z);
             if (biome != null && is(biome, net.minecraftforge.common.BiomeDictionary.Type.SWAMP)) {
-                if ("Skeleton".equals(vanilla)) mob = mboMob("EntityMBOBogged");
+                if ("Skeleton".equals(vanilla)) mob = mboMob("bogged", "EntityMBOBogged");
             } else if (biome != null && is(biome, net.minecraftforge.common.BiomeDictionary.Type.SANDY)
                     && is(biome, net.minecraftforge.common.BiomeDictionary.Type.HOT)) {
-                if ("Zombie".equals(vanilla)) mob = mboMob("EntityMBOHusk");
-                else if ("Skeleton".equals(vanilla)) mob = mboMob("EntityMBOParched");
+                if ("Zombie".equals(vanilla)) mob = mboMob("husk", "EntityMBOHusk");
+                else if ("Skeleton".equals(vanilla)) mob = mboMob("parched", "EntityMBOParched");
             }
         }
         return mob != null ? mob : vanilla;

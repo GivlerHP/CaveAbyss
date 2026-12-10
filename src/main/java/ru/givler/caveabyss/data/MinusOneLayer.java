@@ -36,15 +36,44 @@ public final class MinusOneLayer {
         return layer(chunk);
     }
 
-    private static Layer layer(Chunk chunk) {
+    /** Bumped whenever a chunk's layer is replaced, so per-thread caches stay correct. */
+    private static volatile int generation;
+
+    private static final class CachedLayer {
+        java.lang.ref.WeakReference<Chunk> chunk;
+        Layer layer;
+        int generation = -1;
+    }
+
+    private static final ThreadLocal<CachedLayer> LAST = new ThreadLocal<CachedLayer>() {
+        @Override protected CachedLayer initialValue() { return new CachedLayer(); }
+    };
+
+    private static void putLayer(Chunk chunk, Layer layer) {
         synchronized (LAYERS) {
-            Layer result = LAYERS.get(chunk);
+            LAYERS.put(chunk, layer);
+            generation++;
+        }
+    }
+
+    private static Layer layer(Chunk chunk) {
+        CachedLayer cached = LAST.get();
+        int gen = generation;
+        if (cached.generation == gen && cached.chunk != null && cached.chunk.get() == chunk)
+            return cached.layer;
+        Layer result;
+        synchronized (LAYERS) {
+            result = LAYERS.get(chunk);
             if (result == null) {
                 result = new Layer();
                 LAYERS.put(chunk, result);
             }
-            return result;
+            gen = generation;
         }
+        cached.chunk = new java.lang.ref.WeakReference<Chunk>(chunk);
+        cached.layer = result;
+        cached.generation = gen;
+        return result;
     }
 
     private static int index(int x, int y, int z) {
@@ -148,7 +177,7 @@ public final class MinusOneLayer {
         Layer layer = LAYERS.get(chunk);
         if (layer == null) {
             layer = new Layer();
-            LAYERS.put(chunk, layer);
+            putLayer(chunk, layer);
         }
         for (int i = 0; i < SIZE; i++)
             if (state(layer, i) == 0 && states[i] != 0) setState(layer, i, states[i]);
@@ -434,7 +463,7 @@ public final class MinusOneLayer {
                     if (ids[i] > 0 && ids[i] <= 4095)
                         setState(layer, (63 << 8) | i, ids[i] | ((metadata[i] & 15) << 16));
         }
-        LAYERS.put(event.getChunk(), layer);
+        putLayer(event.getChunk(), layer);
         if (!event.getChunk().worldObj.isRemote
                 && event.getChunk().worldObj.provider.dimensionId == 0 && needsMigration(data))
             DeepWorldGenerator.migrateChunk(event.getChunk());

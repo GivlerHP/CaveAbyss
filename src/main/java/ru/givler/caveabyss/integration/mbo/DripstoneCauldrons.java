@@ -15,7 +15,7 @@ public final class DripstoneCauldrons {
     public static void init() {
         if (!Loader.isModLoaded("mbo")) return;
         try {
-            Class<?> hooks = Class.forName("ru.givler.mbo.core.CauldronHooks");
+            Class<?> hooks = MboIntegration.mboClass("ru.givler.mbo.api.world.Cauldrons", "ru.givler.mbo.core.CauldronHooks");
             connectedMetadata = hooks.getMethod("getConnectedMetadata", IBlockAccess.class, int.class, int.class, int.class);
             normalize = hooks.getMethod("normalizeConnected", World.class, int.class, int.class, int.class);
         } catch (ReflectiveOperationException exception) {

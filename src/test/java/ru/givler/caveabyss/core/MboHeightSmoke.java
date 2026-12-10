@@ -13,7 +13,7 @@ import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.entity.Entity;
 import ru.givler.mbo.block.BlockObserver;
 import ru.givler.mbo.core.ObserverHooks;
-import ru.givler.mbo.registry.BlockRegistry;
+import ru.givler.mbo.api.content.MboBlocks;
 import ru.givler.mbo.lighting.ColoredLightApi;
 
 public final class MboHeightSmoke {
@@ -32,7 +32,7 @@ public final class MboHeightSmoke {
   Field uf=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");uf.setAccessible(true);sun.misc.Unsafe unsafe=(sun.misc.Unsafe)uf.get(null);
   TestWorld world=(TestWorld)unsafe.allocateInstance(TestWorld.class);world.observer=(BlockObserver)unsafe.allocateInstance(BlockObserver.class);
   Field provider=World.class.getDeclaredField("provider");provider.setAccessible(true);provider.set(world,new net.minecraft.world.WorldProviderSurface());
-  Field registry=BlockRegistry.class.getField("Observer");Object saved=registry.get(null);registry.set(null,world.observer);
+  Field registry=MboBlocks.class.getField("observer");Object saved=registry.get(null);registry.set(null,world.observer);
   try {
    ColoredLightApi.registerMinimumY(0,-64);
    ObserverHooks.onBlockChanged(world,0,-32,0);if(world.reads!=6 || world.pulses!=1)throw new AssertionError("Negative observer neighbors skipped: reads="+world.reads+" pulses="+world.pulses+" source="+ObserverHooks.class.getProtectionDomain().getCodeSource());

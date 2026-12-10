@@ -25,13 +25,22 @@ public final class MboIntegration {
     private static void registerColoredLightHeight() {
         if (!Loader.isModLoaded("mbo")) return;
         try {
-            Class.forName("ru.givler.mbo.lighting.ColoredLightApi")
+            mboClass("ru.givler.mbo.api.lighting.ColoredLight", "ru.givler.mbo.lighting.ColoredLightApi")
                     .getMethod("registerMinimumY", int.class, int.class)
                     .invoke(null, 0, ru.givler.caveabyss.data.MinusOneLayer.MIN_Y);
         } catch (ClassNotFoundException | NoSuchMethodException exception) {
             cpw.mods.fml.common.FMLLog.warning("[CaveAbyss] Update MBO for RGB lighting below Y=0");
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Cannot register CaveAbyss lower layers with MBO lighting", exception);
+        }
+    }
+
+    /** MBO public API class, or the pre-API class for older MBO builds. */
+    static Class<?> mboClass(String api, String legacy) throws ClassNotFoundException {
+        try {
+            return Class.forName(api);
+        } catch (ClassNotFoundException old) {
+            return Class.forName(legacy);
         }
     }
 
