@@ -3,7 +3,18 @@ package ru.givler.caveabyss.data;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.EnumSkyBlock;
+import net.minecraft.world.WorldServer;
+import net.minecraft.world.WorldProviderSurface;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraftforge.event.world.ChunkDataEvent;
+import sun.misc.Unsafe;
 
 /** Exercises the compact block and light codecs without starting Minecraft. */
 public final class StorageSmoke {
@@ -46,7 +57,65 @@ public final class StorageSmoke {
         blockIds.setAccessible(true);
         if (((byte[]) blockIds.get(layer)).length != 16384) throw new AssertionError("Unexpected ID storage size");
         checkMigrationMarker();
+        checkConcurrentLayers();
         System.out.println("Packed negative storage round trip passed");
+    }
+
+    private static void checkConcurrentLayers() throws Exception {
+        Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        Unsafe unsafe = (Unsafe) unsafeField.get(null);
+        WorldServer world = (WorldServer) unsafe.allocateInstance(WorldServer.class);
+        Field provider = net.minecraft.world.World.class.getDeclaredField("provider");
+        provider.setAccessible(true);
+        provider.set(world, new WorldProviderSurface());
+        Chunk chunk = new Chunk(world, 0, 0);
+        Chunk reloaded = new Chunk(world, 0, 0);
+        Method layer = MinusOneLayer.class.getDeclaredMethod("layer", Chunk.class);
+        layer.setAccessible(true);
+        Field table = MinusOneLayer.class.getDeclaredField("LAYERS");
+        table.setAccessible(true);
+        ExecutorService workers = Executors.newFixedThreadPool(8);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<?>[] results = new Future<?>[8];
+            for (int i = 0; i < results.length; i++) {
+                results[i] = workers.submit(() -> {
+                    start.await();
+                    return layer.invoke(null, chunk);
+                });
+            }
+            start.countDown();
+            Object first = results[0].get(5, TimeUnit.SECONDS);
+            for (Future<?> result : results)
+                if (result.get(5, TimeUnit.SECONDS) != first) throw new AssertionError("Duplicate chunk layer");
+
+            int[] terrain = new int[16384];
+            terrain[0] = 1 | (7 << 16);
+            MinusOneLayer.fillGeneratedChunk(chunk, terrain);
+            MinusOneLayer.setLight(chunk, EnumSkyBlock.Block, 0, -64, 0, 12);
+            if (MinusOneLayer.getMetadata(reloaded, 0, -64, 0) != 0)
+                throw new AssertionError("Layers leaked across chunk instances");
+            MinusOneLayer storage = new MinusOneLayer();
+            NBTTagCompound saved = new NBTTagCompound();
+            // A worker reading or saving must not contend on the table monitor.
+            synchronized (table.get(null)) {
+                workers.submit(() -> {
+                    if (MinusOneLayer.getLight(chunk, EnumSkyBlock.Block, 0, -64, 0) != 12)
+                        throw new AssertionError("Light not published");
+                    storage.onSave(new ChunkDataEvent.Save(chunk, saved));
+                }).get(5, TimeUnit.SECONDS);
+            }
+            Object before = layer.invoke(null, reloaded);
+            storage.onLoad(new ChunkDataEvent.Load(reloaded, saved));
+            if (layer.invoke(null, reloaded) == before
+                    || MinusOneLayer.getMetadata(reloaded, 0, -64, 0) != 7
+                    || MinusOneLayer.getLight(reloaded, EnumSkyBlock.Block, 0, -64, 0) != 12)
+                throw new AssertionError("Stale layer after NBT load");
+            System.out.println("Concurrent negative storage, identity, lighting and NBT reload passed");
+        } finally {
+            workers.shutdownNow();
+        }
     }
 
     private static void checkMigrationMarker() {

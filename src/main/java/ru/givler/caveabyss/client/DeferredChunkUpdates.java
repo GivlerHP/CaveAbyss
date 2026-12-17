@@ -6,25 +6,32 @@ import java.util.function.LongPredicate;
 /** Keeps packet order until the real client chunk exists; never applies to an EmptyChunk. */
 public final class DeferredChunkUpdates {
     private Object world;
-    private final Map<Long, List<Runnable>> pending = new LinkedHashMap<>();
+    private final Map<Long, Deque<Runnable>> pending = new LinkedHashMap<>();
 
-    public void submit(Object currentWorld, long chunk, Runnable update, LongPredicate ready) {
+    public void submit(Object currentWorld, long chunk, Runnable update) {
         useWorld(currentWorld);
-        pending.computeIfAbsent(chunk, key -> new ArrayList<Runnable>()).add(update);
-        drain(currentWorld, ready);
+        pending.computeIfAbsent(chunk, key -> new ArrayDeque<>()).addLast(update);
     }
 
-    public void drain(Object currentWorld, LongPredicate ready) {
+    // Run callbacks outside the map iterator. A callback may unload a chunk.
+    public int drain(Object currentWorld, LongPredicate ready, int limit, long budgetNanos) {
         useWorld(currentWorld);
-        Iterator<Map.Entry<Long, List<Runnable>>> iterator = pending.entrySet().iterator();
-        List<Runnable> apply = new ArrayList<>();
-        while (iterator.hasNext()) {
-            Map.Entry<Long, List<Runnable>> entry = iterator.next();
-            if (!ready.test(entry.getKey())) continue;
-            apply.addAll(entry.getValue());
-            iterator.remove();
+        if (pending.isEmpty()) return 0;
+        long start = System.nanoTime();
+        int count = 0;
+        for (Long key : new ArrayList<>(pending.keySet())) {
+            if (world != currentWorld || count >= limit || System.nanoTime() - start >= budgetNanos) break;
+            if (!ready.test(key)) continue;
+            Deque<Runnable> updates = pending.get(key);
+            while (updates != null && pending.get(key) == updates) {
+                Runnable update = updates.removeFirst();
+                if (updates.isEmpty()) pending.remove(key);
+                update.run();
+                count++;
+                if (count >= limit || System.nanoTime() - start >= budgetNanos) return count;
+            }
         }
-        for (Runnable update : apply) update.run();
+        return count;
     }
 
     public void unload(long chunk) { pending.remove(chunk); }

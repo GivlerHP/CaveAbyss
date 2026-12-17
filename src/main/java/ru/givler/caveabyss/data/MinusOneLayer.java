@@ -1,9 +1,8 @@
 package ru.givler.caveabyss.data;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
+import com.google.common.collect.MapMaker;
+import java.util.concurrent.ConcurrentMap;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
@@ -27,7 +26,9 @@ public final class MinusOneLayer {
     private static final int NIBBLE_SIZE = SIZE / 2;
     private static final String TAG = "CaveAbyssNegative";
     private static final String OLD_TAG = "CaveAbyssMinusOne";
-    private static final Map<Chunk, Layer> LAYERS = Collections.synchronizedMap(new WeakHashMap<Chunk, Layer>());
+    // Weak identity keys isolate the same coordinates across worlds and reloads.
+    // Reads do not take a global monitor. Layer values must never retain their chunk.
+    private static final ConcurrentMap<Chunk, Layer> LAYERS = new MapMaker().weakKeys().makeMap();
 
     public MinusOneLayer() { }
 
@@ -36,44 +37,12 @@ public final class MinusOneLayer {
         return layer(chunk);
     }
 
-    /** Bumped whenever a chunk's layer is replaced, so per-thread caches stay correct. */
-    private static volatile int generation;
-
-    private static final class CachedLayer {
-        java.lang.ref.WeakReference<Chunk> chunk;
-        Layer layer;
-        int generation = -1;
-    }
-
-    private static final ThreadLocal<CachedLayer> LAST = new ThreadLocal<CachedLayer>() {
-        @Override protected CachedLayer initialValue() { return new CachedLayer(); }
-    };
-
-    private static void putLayer(Chunk chunk, Layer layer) {
-        synchronized (LAYERS) {
-            LAYERS.put(chunk, layer);
-            generation++;
-        }
-    }
-
     private static Layer layer(Chunk chunk) {
-        CachedLayer cached = LAST.get();
-        int gen = generation;
-        if (cached.generation == gen && cached.chunk != null && cached.chunk.get() == chunk)
-            return cached.layer;
-        Layer result;
-        synchronized (LAYERS) {
-            result = LAYERS.get(chunk);
-            if (result == null) {
-                result = new Layer();
-                LAYERS.put(chunk, result);
-            }
-            gen = generation;
-        }
-        cached.chunk = new java.lang.ref.WeakReference<Chunk>(chunk);
-        cached.layer = result;
-        cached.generation = gen;
-        return result;
+        Layer existing = LAYERS.get(chunk);
+        if (existing != null) return existing;
+        Layer created = new Layer();
+        Layer winner = LAYERS.putIfAbsent(chunk, created);
+        return winner == null ? created : winner;
     }
 
     private static int index(int x, int y, int z) {
@@ -163,9 +132,17 @@ public final class MinusOneLayer {
         if (previous == next) return false;
         setState(layer, index, next);
         NegativeBlockTrace.mutation(world, x, y, z, previous, next);
-        Block oldBlock = Block.getBlockById(previous & 65535);
-        if (block.getTickRandomly() || oldBlock != null && oldBlock.getTickRandomly())
-            layer.randomTickSections[(y - MIN_Y) >> 4] = 0;
+        // Tick eligibility belongs to the block type, not its growth stage or metadata.
+        if ((previous & 65535) != id) {
+            int section = index >> 12;
+            if (block.getTickRandomly()) {
+                layer.randomTickSections[section] = 2;
+            } else {
+                Block oldBlock = Block.getBlockById(previous & 65535);
+                if (oldBlock != null && oldBlock.getTickRandomly())
+                    layer.randomTickSections[section] = 0;
+            }
+        }
         chunk.setChunkModified();
         if (!world.isRemote) MinusOneNetwork.broadcast(world, x, y, z, next);
         return true;
@@ -174,11 +151,7 @@ public final class MinusOneLayer {
     /** Initial terrain only: no block callbacks or per-block packets. */
     public static void fillGeneratedChunk(Chunk chunk, int[] states) {
         if (states.length != SIZE) throw new IllegalArgumentException("Invalid negative terrain size");
-        Layer layer = LAYERS.get(chunk);
-        if (layer == null) {
-            layer = new Layer();
-            putLayer(chunk, layer);
-        }
+        Layer layer = layer(chunk);
         for (int i = 0; i < SIZE; i++)
             if (state(layer, i) == 0 && states[i] != 0) setState(layer, i, states[i]);
         Arrays.fill(layer.randomTickSections, (byte)0);
@@ -266,8 +239,11 @@ public final class MinusOneLayer {
         if (cached == 0) {
             cached = 1;
             int start = section << 12;
+            int previousId = -1;
             for (int index = start; index < start + 4096; index++) {
-                int id = state(layer, index) & 65535;
+                int id = (layer.ids[index] & 255) | (nibble(layer.add, index) << 8);
+                if (id == 0 || id == previousId) continue;
+                previousId = id;
                 Block block = Block.getBlockById(id);
                 if (block != null && block.getTickRandomly()) {
                     cached = 2;
@@ -463,7 +439,7 @@ public final class MinusOneLayer {
                     if (ids[i] > 0 && ids[i] <= 4095)
                         setState(layer, (63 << 8) | i, ids[i] | ((metadata[i] & 15) << 16));
         }
-        putLayer(event.getChunk(), layer);
+        LAYERS.put(event.getChunk(), layer);
         if (!event.getChunk().worldObj.isRemote
                 && event.getChunk().worldObj.provider.dimensionId == 0 && needsMigration(data))
             DeepWorldGenerator.migrateChunk(event.getChunk());
