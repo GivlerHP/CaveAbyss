@@ -98,6 +98,20 @@ public final class MinusOneLayer {
         return block == null ? Blocks.air : block;
     }
 
+    /** Client-thread view for one scan slice. Indices use local YZX order.
+     * Resolve again after yielding: a chunk packet may replace the layer.
+     * Reading an absent layer must not create one or request a chunk. */
+    public static java.util.function.IntFunction<Block> rgbSection(Chunk chunk, int sectionY) {
+        if (sectionY < (MIN_Y >> 4) || sectionY >= 0) return null;
+        Layer data = LAYERS.get(chunk);
+        if (data == null) return index -> Blocks.air;
+        int base = (sectionY - (MIN_Y >> 4)) << 12;
+        return index -> {
+            Block block = Block.getBlockById(state(data, base + index) & 65535);
+            return block == null ? Blocks.air : block;
+        };
+    }
+
     /** Chunk hooks must not request their own chunk again while it is loading. */
     public static Block getBlock(Chunk chunk, int x, int y, int z) {
         Layer data = LAYERS.get(chunk);

@@ -1,5 +1,6 @@
 package ru.givler.caveabyss.world;
 
+import ru.givler.caveabyss.integration.thaumcraft.ExpeditionSites;
 import cpw.mods.fml.common.IWorldGenerator;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -195,18 +196,20 @@ public final class CaveStructures implements IWorldGenerator {
         return true;
     }
 
-    private static void chest(World world, Random random, int x, int y, int z, String loot) {
+    private static void chest(World world, Random random, int x, int y, int z, String loot, String kind) {
         world.setBlock(x, y, z, Blocks.chest, 0, 2);
         TileEntity tile = world.getTileEntity(x, y, z);
-        if (tile instanceof TileEntityChest)
+        if (tile instanceof TileEntityChest) {
             WeightedRandomChestContent.generateChestContents(random, ChestGenHooks.getItems(loot, random),
                     (TileEntityChest) tile, ChestGenHooks.getCount(loot, random));
+            ExpeditionSites.record((TileEntityChest)tile,kind);
+        }
     }
 
     /** Loot chest for a rare cave, placed only where the spot is open floor. */
-    static void lootChest(World world, int x, int y, int z, String loot, long seed) {
+    static void lootChest(World world, int x, int y, int z, String loot, long seed, String kind) {
         if (!world.isAirBlock(x, y, z) || !world.getBlock(x, y - 1, z).isOpaqueCube()) return;
-        chest(world, new Random(seed ^ (x * 341873128712L) ^ (z * 132897987541L) ^ y), x, y, z, loot);
+        chest(world, new Random(seed ^ (x * 341873128712L) ^ (z * 132897987541L) ^ y), x, y, z, loot,kind);
     }
 
     // ------------------------------------------------------------------ miner camp
@@ -226,7 +229,7 @@ public final class CaveStructures implements IWorldGenerator {
         }
         world.setBlock(x, y, z + 1, Blocks.carpet, 14, 2);
         world.setBlock(x + 1, y, z + 1, Blocks.carpet, 14, 2);
-        chest(world, random, x + 3, y, z + 1, ChestGenHooks.MINESHAFT_CORRIDOR);
+        chest(world, random, x + 3, y, z + 1, ChestGenHooks.MINESHAFT_CORRIDOR,"camp");
         world.setBlock(x + 4, y, z, Blocks.crafting_table, 0, 2);
         world.setBlock(x + 4, y, z + 2, Blocks.fence, 0, 2);
         world.setBlock(x + 4, y + 1, z + 2, Blocks.torch, 5, 2);
@@ -298,7 +301,7 @@ public final class CaveStructures implements IWorldGenerator {
         furnish(world, door, x0, y0 + 1, z0, 7, 3, chiseledCopper, weathering(random));
         int[] spot = local(door, 7, 4, size);
         if (world.isAirBlock(x0 + spot[0], y0 + 1, z0 + spot[1]))
-            chest(world, random, x0 + spot[0], y0 + 1, z0 + spot[1], ChestGenHooks.STRONGHOLD_LIBRARY);
+            chest(world, random, x0 + spot[0], y0 + 1, z0 + spot[1], ChestGenHooks.STRONGHOLD_LIBRARY,"lab");
 
         // Rubble under the broken corner and cobwebs in the dark upper corners.
         for (int dx = 1; dx < size - 1; dx++) for (int dz = 1; dz < size - 1; dz++) {

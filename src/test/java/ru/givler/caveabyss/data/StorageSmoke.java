@@ -92,7 +92,17 @@ public final class StorageSmoke {
 
             int[] terrain = new int[16384];
             terrain[0] = 1 | (7 << 16);
+            for (int i=1; i<4; i++) terrain[i*4096+37*i]=1;
             MinusOneLayer.fillGeneratedChunk(chunk, terrain);
+            for (int sy=-4; sy<0; sy++) {
+                java.util.function.IntFunction<net.minecraft.block.Block> view=MinusOneLayer.rgbSection(chunk,sy);
+                for (int i=0; i<4096; i++)
+                    if (view.apply(i)!=MinusOneLayer.getBlock(chunk,i&15,sy*16+(i>>8),(i>>4)&15))
+                        throw new AssertionError("RGB section differs at "+sy+"/"+i);
+            }
+            if (MinusOneLayer.rgbSection(reloaded,-4).apply(0)!=net.minecraft.init.Blocks.air
+                    || MinusOneLayer.rgbSection(chunk,0)!=null || MinusOneLayer.rgbSection(chunk,-5)!=null)
+                throw new AssertionError("Invalid RGB layer fallback");
             MinusOneLayer.setLight(chunk, EnumSkyBlock.Block, 0, -64, 0, 12);
             if (MinusOneLayer.getMetadata(reloaded, 0, -64, 0) != 0)
                 throw new AssertionError("Layers leaked across chunk instances");

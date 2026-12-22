@@ -674,7 +674,7 @@ public final class RareCaves {
                 default: continue;
             }
             if (x < minX || x > minX + 15 || z < minZ || z > minZ + 15) continue;
-            CaveStructures.lootChest(world, x, y, z, loot, cave.seed);
+            CaveStructures.lootChest(world, x, y, z, loot, cave.seed,cave.kind.name().toLowerCase(java.util.Locale.ROOT));
         }
     }
 
