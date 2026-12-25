@@ -4,11 +4,9 @@ import java.util.Random;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import net.minecraft.block.Block;
-import net.minecraft.block.BlockFalling;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.init.Blocks;
-import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
@@ -17,29 +15,18 @@ import ru.givler.caveabyss.entity.EntityFallingDripstone;
 import ru.givler.caveabyss.integration.mbo.DripstoneCauldrons;
 
 /** Metadata bit 3: hanging. Thickness is derived from neighbours, never saved. */
-public final class BlockPointedDripstone extends BlockFalling {
-    private static int renderId = 1;
+public final class BlockPointedDripstone extends BlockFallingSpike {
     private final IIcon[][] icons = new IIcon[2][5];
 
     public BlockPointedDripstone() {
-        super(Material.rock);
-        setBlockName("pointed_dripstone");
-        setBlockTextureName("caveabyss:pointed_dripstone_up_tip");
+        super(Material.rock, "pointed_dripstone", "pointed_dripstone_up_tip");
         setHardness(1.5F);
         setResistance(3F);
         setStepSound(soundTypeStone);
-        setTickRandomly(true);
-        setCreativeTab(net.minecraft.creativetab.CreativeTabs.tabDecorations);
-        setBlockBounds(.3125F, 0, .3125F, .6875F, 1, .6875F);
     }
 
-    @Override public boolean isOpaqueCube() { return false; }
-    @Override public boolean renderAsNormalBlock() { return false; }
-    public static void setRenderId(int id) { renderId = id; }
-    @Override public int getRenderType() { return renderId; }
     @Override public int damageDropped(int meta) { return 0; }
     @Override public boolean canHarvestBlock(net.minecraft.entity.player.EntityPlayer player, int meta) { return true; }
-    @Override public int getMobilityFlag() { return 1; }
 
     @Override @SideOnly(Side.CLIENT) public void registerBlockIcons(IIconRegister register) {
         String[] shapes = {"tip", "tip_merge", "frustum", "middle", "base"};
@@ -169,15 +156,5 @@ public final class BlockPointedDripstone extends BlockFalling {
             // EntityDropParticleFX kills itself inside any solid material, even
             // a narrow non-cube. Spawn in the air BELOW the tip, not inside it.
             world.spawnParticle("dripWater", x + .5, y - .05, z + .5, 0, 0, 0);
-    }
-
-    @Override public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) {
-        return AxisAlignedBB.getBoundingBox(x + .3125, y, z + .3125, x + .6875, y + 1, z + .6875);
-    }
-
-    /** Falling stalactites shatter rather than becoming hanging blocks on the floor. */
-    @Override public void func_149828_a(World world, int x, int y, int z, int meta) {
-        world.setBlockToAir(x, y, z);
-        if (world.getGameRules().getGameRuleBooleanValue("doTileDrops")) dropBlockAsItem(world, x, y, z, 0, 0);
     }
 }

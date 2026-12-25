@@ -12,7 +12,7 @@ import net.minecraft.util.IIcon;
 import net.minecraft.world.IBlockAccess;
 import org.lwjgl.opengl.GL11;
 import ru.givler.caveabyss.block.BlockKelp;
-import ru.givler.caveabyss.block.BlockSeagrass;
+import ru.givler.caveabyss.block.BlockAquaticPlant;
 
 /** Cut out transparent plant pixels before the translucent water pass. */
 public final class AquaticPlantRenderer implements ISimpleBlockRenderingHandler {
@@ -22,8 +22,7 @@ public final class AquaticPlantRenderer implements ISimpleBlockRenderingHandler 
 
     public static void register() {
         int id = RenderingRegistry.getNextAvailableRenderId();
-        BlockSeagrass.setRenderId(id);
-        BlockKelp.setRenderId(id);
+        BlockAquaticPlant.setRenderId(id);
         RenderingRegistry.registerBlockHandler(new AquaticPlantRenderer(id));
     }
 

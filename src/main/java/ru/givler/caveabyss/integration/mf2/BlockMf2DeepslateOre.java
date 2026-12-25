@@ -7,7 +7,6 @@ import java.util.Random;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -29,7 +28,6 @@ public final class BlockMf2DeepslateOre extends Block {
         setHardness(hardness);
         setResistance(resistance);
         setStepSound(soundTypeStone);
-        setCreativeTab(CreativeTabs.tabBlock);
         setHarvestLevel("pickaxe", harvestLevel);
         setBlockTextureName("caveabyss:mf2/deepslate_" + textureName + "_ore");
     }

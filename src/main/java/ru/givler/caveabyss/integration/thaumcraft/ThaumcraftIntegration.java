@@ -38,6 +38,7 @@ public final class ThaumcraftIntegration {
         deepOre = new BlockThaumcraftDeepslateOre();
         GameRegistry.registerBlock(deepOre, ItemBlockThaumcraftDeepslateOre.class,
                 "deepslate_thaumcraft_ore");
+        ru.givler.caveabyss.block.CaveCreativeTab.INSTANCE.addOre(deepOre);
         for (int metadata = 0; metadata < ORE_NAMES.length; metadata++)
             OreDictionary.registerOre(ORE_NAMES[metadata], new ItemStack(deepOre, 1, metadata));
     }

@@ -1,10 +1,8 @@
 package ru.givler.caveabyss.block;
 
 import java.util.Random;
-import net.minecraft.block.Block;
 import net.minecraft.block.IGrowable;
 import net.minecraft.block.material.Material;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
@@ -14,18 +12,15 @@ import net.minecraft.world.World;
  * roots, see ModernBlockEvents) and mud (collision is 14/16 high, so entities sink a bit;
  * a water bottle turns dirt into mud).
  */
-public final class BlockSoil extends Block implements IGrowable {
+public final class BlockSoil extends BlockBase implements IGrowable {
     private final boolean mud;
 
     public BlockSoil(boolean mud) {
-        super(Material.ground);
+        super(Material.ground, mud ? "mud" : "rooted_dirt");
         this.mud = mud;
-        String name = mud ? "mud" : "rooted_dirt";
-        setBlockName(name).setBlockTextureName("caveabyss:" + name);
         setHardness(0.5F);
-        setStepSound(mud ? soundTypeGravel : soundTypeGravel);
+        setStepSound(soundTypeGravel);
         setHarvestLevel("shovel", 0);
-        setCreativeTab(CreativeTabs.tabBlock);
     }
 
     @Override public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) {

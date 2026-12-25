@@ -7,7 +7,6 @@ import java.util.*;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.MapColor;
 import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntityChest;
@@ -126,7 +125,7 @@ public final class TreasureMaps extends WorldSavedData {
         // Arbitrary destinations can touch a grid seam. Keep the full 8px marker on the paper.
         if (keepMarkerInside && Math.abs(x-map.xCenter)>119) map.xCenter=x & ~1;
         if (keepMarkerInside && Math.abs(z-map.zCenter)>119) map.zCenter=z & ~1;
-        preview(map,sample(w,map),-1);
+        preview(map,sample(w,map));
         w.setItemData(map.mapName,map);
         stack.setTagCompound(new NBTTagCompound());
         setTarget(stack,map,x,z);
@@ -138,7 +137,7 @@ public final class TreasureMaps extends WorldSavedData {
         return Math.floorDiv(block+64,256)*256+64;
     }
 
-    static void setTarget(ItemStack stack,MapData map,int x,int z) {
+    private static void setTarget(ItemStack stack,MapData map,int x,int z) {
         NBTTagCompound tag=stack.getTagCompound();
         tag.setByte("TreasureX",ItemTreasureMap.coordinate((x-map.xCenter)/2D));
         tag.setByte("TreasureZ",ItemTreasureMap.coordinate((z-map.zCenter)/2D));
@@ -159,41 +158,10 @@ public final class TreasureMaps extends WorldSavedData {
         return water;
     }
 
-    static void preview(MapData map,byte[] water,int oldCenter) {
-        for (int x=1;x<127;x++) {
-            int first=128,last=-1;
-            for (int z=1;z<127;z++) {
-                int i=x+128*z;
-                if (oldCenter>=0 && map.colors[i]!=legacyPixel(water,x,z,oldCenter)) continue;
-                byte value=outline(water,x,z);
-                if (map.colors[i]==value) continue;
-                map.colors[i]=value;
-                first=Math.min(first,z);
-                last=z;
-            }
-            if (oldCenter>=0 && last>=first) map.setColumnDirty(x,first,last);
+    static void preview(MapData map,byte[] water) {
+        for (int z=1;z<127;z++) {
+            for (int x=1;x<127;x++) map.colors[x+128*z]=outline(water,x,z);
         }
-    }
-
-    // Palette of the legacy baked X. Only replace pixels matching the original preview.
-    private static final String LEGACY_MASK="BB...BBBBRB.BrRB.BRBdRB...BdRB...BdRdB..BdrBBrB.BrB..BrBBB....BB";
-
-    private static byte legacyPixel(byte[] water,int x,int z,int center) {
-        int dx=x-center%128+4,dz=z-center/128+4;
-        if (dx>=0 && dx<8 && dz>=0 && dz<8) {
-            switch (LEGACY_MASK.charAt(dx+8*dz)) {
-                case 'B': return (byte)(MapColor.blackColor.colorIndex*4+2);
-                case 'R': return (byte)(MapColor.redColor.colorIndex*4+1);
-                case 'r': return (byte)(MapColor.redColor.colorIndex*4);
-                case 'd': return (byte)(MapColor.redColor.colorIndex*4+3);
-            }
-        }
-        int sea=0;
-        for (int v=-1;v<=1;v++) for (int u=-1;u<=1;u++)
-            if (water[x+u+128*(z+v)]==2) sea++;
-        if (sea==0) return 0;
-        return (byte)(sea==9 ? MapColor.waterColor.colorIndex*4+(z%3==0?1:0)
-                : MapColor.brownColor.colorIndex*4+1);
     }
 
     static byte outline(byte[] water,int x,int z) {
@@ -209,20 +177,6 @@ public final class TreasureMaps extends WorldSavedData {
             shade=wave==2 ? 2 : wave==1 || wave==3 ? 1 : 0;
         } else shade=neighbors>5 ? 1 : neighbors>1 ? 0 : 3;
         return (byte)(MapColor.adobeColor.colorIndex*4+shade);
-    }
-
-    static ItemStack upgrade(ItemStack old,MapData map,byte[] water) {
-        int center=old.getTagCompound().getInteger("CaveCross");
-        if (center<0 || center>=16384 || map.scale!=1) return old;
-        int u=center%128,v=center/128;
-        if (u<4 || v<4 || u>124 || v>124) return old;
-        ItemStack stack=new ItemStack(ItemTreasureMap.INSTANCE,old.stackSize,old.getItemDamage());
-        stack.setTagCompound((NBTTagCompound)old.getTagCompound().copy());
-        stack.getTagCompound().removeTag("CaveCross");
-        setTarget(stack,map,map.xCenter+2*(u-64),map.zCenter+2*(v-64));
-        preview(map,water,center);
-        map.markDirty();
-        return stack;
     }
 
     private static boolean natural(Block b) {
@@ -243,18 +197,6 @@ public final class TreasureMaps extends WorldSavedData {
     }
 
     public static final class Events {
-        @SubscribeEvent public void player(TickEvent.PlayerTickEvent event) {
-            if (event.phase!=TickEvent.Phase.END || event.player.worldObj.isRemote) return;
-            ItemStack held=event.player.getHeldItem();
-            if (held!=null && held.getItem()==Items.filled_map && held.hasTagCompound() && held.getTagCompound().hasKey("CaveCross")) {
-                MapData map=Items.filled_map.getMapData(held,event.player.worldObj);
-                if (map!=null && map.dimension==event.player.dimension && map.scale==1) {
-                    ItemStack replacement=upgrade(held,map,sample(event.player.worldObj,map));
-                    event.player.inventory.setInventorySlotContents(event.player.inventory.currentItem,replacement);
-                }
-            }
-        }
-
         @SubscribeEvent public void tick(TickEvent.WorldTickEvent event) {
             World w=event.world;
             if (event.phase!=TickEvent.Phase.END || w.isRemote || w.provider.dimensionId!=0 || w.getTotalWorldTime()%20!=0) return;

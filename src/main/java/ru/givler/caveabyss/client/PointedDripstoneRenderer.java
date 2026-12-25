@@ -7,7 +7,7 @@ import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.world.IBlockAccess;
 import org.lwjgl.opengl.GL11;
-import ru.givler.caveabyss.block.BlockPointedDripstone;
+import ru.givler.caveabyss.block.BlockFallingSpike;
 
 /** Crossed planes, with thickness sprites selected from the entire formation. */
 public final class PointedDripstoneRenderer implements ISimpleBlockRenderingHandler {
@@ -16,8 +16,7 @@ public final class PointedDripstoneRenderer implements ISimpleBlockRenderingHand
 
     public static void register() {
         int id = RenderingRegistry.getNextAvailableRenderId();
-        BlockPointedDripstone.setRenderId(id);
-        ru.givler.caveabyss.block.BlockIcicle.setRenderId(id);
+        BlockFallingSpike.setRenderId(id);
         RenderingRegistry.registerBlockHandler(new PointedDripstoneRenderer(id));
     }
 

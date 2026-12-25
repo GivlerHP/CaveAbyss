@@ -2,22 +2,18 @@ package ru.givler.caveabyss.block;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
 /** Moss carpet: a 1/16 layer on any non-air block, like vanilla carpet. */
-public final class BlockMossCarpet extends Block {
+public final class BlockMossCarpet extends BlockBase {
     public BlockMossCarpet(boolean pale) {
-        super(Material.carpet);
-        String name = pale ? "pale_moss_carpet" : "moss_carpet";
-        // Vanilla moss carpet uses the moss block sprite on every face.
-        setBlockName(name).setBlockTextureName("caveabyss:" + (pale ? "pale_moss_carpet" : "moss_block"));
+        super(Material.carpet, pale ? "pale_moss_carpet" : "moss_carpet",
+                pale ? "pale_moss_carpet" : "moss_block");
         setHardness(0.1F);
         setStepSound(soundTypeGrass);
         setBlockBounds(0, 0, 0, 1, 1 / 16F, 1);
-        setCreativeTab(CreativeTabs.tabDecorations);
     }
 
     @Override public boolean isOpaqueCube() { return false; }

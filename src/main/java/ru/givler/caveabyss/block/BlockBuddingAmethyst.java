@@ -7,15 +7,13 @@ import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
 
 /** Fragile, immovable source of amethyst buds. */
-public final class BlockBuddingAmethyst extends Block {
+public final class BlockBuddingAmethyst extends BlockBase {
     private static final int[] DX = {0, 0, 0, 0, -1, 1};
     private static final int[] DY = {-1, 1, 0, 0, 0, 0};
     private static final int[] DZ = {0, 0, -1, 1, 0, 0};
 
     public BlockBuddingAmethyst() {
-        super(Material.rock);
-        setBlockName("budding_amethyst");
-        setBlockTextureName("caveabyss:budding_amethyst");
+        super(Material.rock, "budding_amethyst");
         setHardness(1.5F);
         setResistance(1.5F);
         setStepSound(soundTypeGlass);

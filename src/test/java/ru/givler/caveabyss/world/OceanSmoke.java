@@ -63,6 +63,16 @@ public final class OceanSmoke {
                 || chart.getTagCompound().getByte("TreasureZ")!=191-destination.zCenter
                 || chart.getItem()!=ru.givler.caveabyss.item.ItemTreasureMap.INSTANCE)
             throw new AssertionError("Existing destination on grid seam");
+        java.lang.reflect.Field storage = net.minecraft.world.World.class.getDeclaredField("perWorldStorage");
+        storage.setAccessible(true);
+        storage.set(ocean, new net.minecraft.world.storage.MapStorage(null));
+        net.minecraft.tileentity.TileEntityChest chest = new net.minecraft.tileentity.TileEntityChest();
+        chest.setInventorySlotContents(0, TreasureMaps.create(ocean, 0, 0, new java.util.Random(53)));
+        net.minecraft.item.ItemStack loot = chest.getStackInSlot(0);
+        if (loot.getItem() != ru.givler.caveabyss.item.ItemTreasureMap.INSTANCE
+                || !loot.getTagCompound().hasKey("TreasureX", 1) || !loot.getTagCompound().hasKey("TreasureZ", 1)
+                || ocean.loadItemData(net.minecraft.world.storage.MapData.class, "map_" + loot.getItemDamage()) == null)
+            throw new AssertionError("Treasure chart must be complete before pickup");
         checkSentries(ocean);
         ru.givler.caveabyss.handler.MagmaSmoke.check(unsafe);
         ru.givler.caveabyss.item.PearlSmoke.check();
@@ -484,14 +494,22 @@ public final class OceanSmoke {
         Arrays.fill(base,0,5*256,Block.getIdFromBlock(Blocks.bedrock));
         double[] share=new double[256];
         Arrays.fill(share,1);
-        int[] heat=new int[3];
+        int obsidian=Block.getIdFromBlock(Blocks.obsidian);
+        int[] heat=new int[3], glass=new int[3];
         for(int seed=0;seed<64;seed++) for(int a=-150;a<=150;a++) {
-            for(int band=0;band<3;band++)
-                if(MagmaTrenches.trenchHeat(seed,a,band*4,10,100)) heat[band]++;
-            if(MagmaTrenches.trenchHeat(seed,a,10,10,100)) throw new AssertionError("Hot wall");
+            for(int band=0;band<3;band++) {
+                int hot=MagmaTrenches.trenchSurface(seed,a,band*4,band*4,10,100,magma,obsidian);
+                if(hot==magma) heat[band]++;
+                if(hot==obsidian) glass[band]++;
+            }
+            if(MagmaTrenches.trenchSurface(seed,a,10,10,10,100,magma,obsidian)!=0
+                    || MagmaTrenches.trenchSurface(seed,a,0,0,10,25,magma,obsidian)!=0)
+                throw new AssertionError("Hot wall or tip");
         }
-        System.out.println("Fault heat samples center to wall "+Arrays.toString(heat));
-        if(heat[0]<=heat[1] || heat[1]<=heat[2] || heat[2]>1200) throw new AssertionError("Fault falloff");
+        System.out.println("Fault magma "+Arrays.toString(heat)+", obsidian "+Arrays.toString(glass));
+        if(heat[0]<8500 || heat[0]>10000 || heat[0]<=heat[1] || heat[1]<=heat[2] || heat[2]>1200
+                || glass[0]<3500 || glass[0]>5000 || glass[0]<=glass[1] || glass[1]<=glass[2])
+            throw new AssertionError("Fault falloff");
         checkImpactDeposits(deep,stone);
         checkImpactSurface(world,base,flat,share,water,magma);
         checkFaultVariants(world,base,flat,share,water);
@@ -510,7 +528,9 @@ public final class OceanSmoke {
         if(late[k]!=deep || late[k+1]!=0 || late[k+256]!=deep || late[k+512]!=Block.getIdFromBlock(Blocks.diamond_ore))
             throw new AssertionError("Late cave protection");
         int ordinary=0;
-        int pearls=0, plain=0, dark=0;
+        int pearls=0, plain=0, dark=0, obsidianCount=0;
+        int pearlId=Block.getIdFromBlock(CaveBlocks.pearlVein);
+        int[][] crust=new int[512][512];
         java.lang.reflect.Field prism=ru.givler.caveabyss.integration.mbo.OceanContent.class.getDeclaredField("prismarine");
         prism.setAccessible(true);
         Object previous=prism.get(null);
@@ -583,19 +603,31 @@ public final class OceanSmoke {
                 int h=62;
                 while(h>=-53 && ((h<0?layers:combined)[(h+64)*256+col]&65535)==water) h--;
                 int rise=0;
+                int wx=cx*16+(col&15), wz=cz*16+(col>>4);
                 if(mineral) {
-                    while((lower[(y+63-rise)*256+col]&65535)==prismId) rise++;
-                    if(rise<1 || rise>2 || (topId!=prismId && rise!=2))
-                        throw new AssertionError("Invalid prismarine mound");
+                    if(topId==pearlId) throw new AssertionError("Exposed pearl");
+                    int coreY=0;
+                    for(int sy=y;sy>=-56;sy--) {
+                        int idx=(sy+64)*256+col, id=lower[idx]&65535;
+                        if(id!=prismId && id!=pearlId) break;
+                        if(layers[idx]!=lower[idx]) throw new AssertionError("Changed prismarine layer");
+                        if(id==pearlId) {
+                            if(coreY!=0) throw new AssertionError("Duplicate core");
+                            coreY=sy;
+                        }
+                        rise=y-sy;
+                    }
+                    if(rise<1 || rise>5) throw new AssertionError("Invalid mound height "+rise);
+                    crust[wx][wz]=y;
+                    if(coreY!=0) {
+                        if(coreY!=y-rise+1 || y-coreY<2) throw new AssertionError("Thin shell");
+                        cores.add(new int[]{wx,wz,coreY});
+                        pearls++;
+                    }
                 }
-                bedY[cx*16+(col&15)][cz*16+(col>>4)]=h-rise;
+                bedY[wx][wz]=h-rise;
                 deepest=Math.min(deepest,y);
-                if (lower[(y+64)*256+col]==Block.getIdFromBlock(CaveBlocks.pearlVein)) {
-                    if(h!=y || layers[(h+64)*256+col]!=Block.getIdFromBlock(CaveBlocks.pearlVein))
-                        throw new AssertionError("Buried vein");
-                    cores.add(new int[]{cx*16+(col&15),cz*16+(col>>4)});
-                    pearls++;
-                }
+                if(topId==obsidian) obsidianCount++;
                 int bed=lower[(y+64)*256+col];
                 if ((bed&65535)==prismId) {
                     if(h!=y || layers[(h+64)*256+col]!=bed) throw new AssertionError("Buried prismarine");
@@ -615,11 +647,21 @@ public final class OceanSmoke {
         prism.set(null,previous);
         for(int[] patch:patches) {
             boolean near=false;
-            for(int[] core:cores) if(Math.hypot(core[0]-patch[0],core[1]-patch[1])<=3) near=true;
+            for(int[] core:cores) if(Math.hypot(core[0]-patch[0],core[1]-patch[1])<=6) near=true;
             if(!near) throw new AssertionError("Stray prismarine");
         }
         System.out.println("Pearl veins on synthetic trench bed: "+pearls+", prismarine="+plain+", dark="+dark);
-        if(plain==0 || dark==0 || plain+dark>14*pearls) throw new AssertionError("Prismarine coverage");
+        for (int[] core : cores) {
+            for (int[] offset : new int[][]{{-1,0},{1,0},{0,-1},{0,1}}) {
+                int x=core[0]+offset[0], z=core[1]+offset[1];
+                if(crust[x][z]==0 || crust[x][z]<core[2] || bedY[x][z]>core[2])
+                    throw new AssertionError("Exposed side of pearl");
+            }
+        }
+        if(plain==0 || dark==0 || plain+dark<24*pearls || plain+dark>100*pearls)
+            throw new AssertionError("Prismarine coverage");
+        System.out.println("Obsidian on trench bed: "+obsidianCount);
+        if(obsidianCount<10) throw new AssertionError("Missing obsidian");
         if(pearls<2 || pearls>4) throw new AssertionError("Pearl distribution");
         if(caveGems==0) throw new AssertionError("Aquamarine missing from caves");
         int span=axis.length-32, minWidth=100;
@@ -679,7 +721,7 @@ public final class OceanSmoke {
             for(int col=0;col<16;col++) {
                 full[67*256+col]=full[68*256+col]=Block.getIdFromBlock(fluid);
                 lower[18*256+col]=Block.getIdFromBlock(fluid);
-                MagmaTrenches.carveColumn(lower,full,col,1,-46,false,water,magma);
+                MagmaTrenches.carveColumn(lower,full,col,1,-46,0,water);
                 for(int y=-45;y<=62;y++)
                     if((y<0?lower:full)[(y+64)*256+col]!=water) throw new AssertionError("Ridge above fluid");
                 if(lower[18*256+col]!=deep) throw new AssertionError("Unsealed contact");
@@ -689,7 +731,7 @@ public final class OceanSmoke {
             int[] lower=base.clone(), full=flat.clone();
             lower[30*256]=Block.getIdFromBlock(protectedBlock);
             int[] saved=lower.clone();
-            MagmaTrenches.carveColumn(lower,full,0,1,-46,true,water,magma);
+            MagmaTrenches.carveColumn(lower,full,0,1,-46,magma,water);
             if(!Arrays.equals(saved,lower) || !Arrays.equals(full,flat)) throw new AssertionError("Partial cut");
         }
         System.out.println("Trench depth Y="+deepest+", vents="+vents+", clear="+passages+", crossings="+seams);
@@ -766,7 +808,7 @@ public final class OceanSmoke {
         int stone = Block.getIdFromBlock(Blocks.stone), water = Block.getIdFromBlock(Blocks.water);
         int deep = Block.getIdFromBlock(Blocks.cobblestone);
         CaveBlocks.deepslate = Blocks.cobblestone;
-        CaveBlocks.magma = Blocks.obsidian;
+        CaveBlocks.magma = Blocks.redstone_block;
         CaveBlocks.pearlVein = Blocks.gold_block;
         CaveBlocks.kelp = CaveBlocks.tallSeagrass = CaveBlocks.seagrass = Blocks.water;
         int[] baseline = new int[128 * 256];
@@ -827,7 +869,7 @@ public final class OceanSmoke {
         Arrays.fill(sea,(byte)2);
         net.minecraft.world.storage.MapData map=new net.minecraft.world.storage.MapData("map_53");
         map.scale=1;
-        TreasureMaps.preview(map,sea,-1);
+        TreasureMaps.preview(map,sea);
         if (map.colors[128+4]!=0 || map.colors[256+14]!=62 || map.colors[256+2]!=61
                 || map.colors[256+34]!=60 || map.colors[0]!=0)
             throw new AssertionError("Ocean wave palette");
@@ -837,20 +879,6 @@ public final class OceanSmoke {
         sea[256+14]=1;
         if (TreasureMaps.outline(sea,14,2)!=63 || TreasureMaps.outline(sea,13,2)!=107)
             throw new AssertionError("Inland water");
-        java.util.Arrays.fill(map.colors,(byte)0);
-        net.minecraft.item.ItemStack old=new net.minecraft.item.ItemStack(net.minecraft.init.Items.filled_map,1,53);
-        old.setTagCompound(new NBTTagCompound());
-        old.getTagCompound().setInteger("CaveCross",48+128*87);
-        old.setStackDisplayName("Atlas");
-        int corner=44+128*83;
-        map.colors[corner]=(byte)(net.minecraft.block.material.MapColor.blackColor.colorIndex*4+2);
-        map.colors[corner+1]=5;
-        net.minecraft.item.ItemStack next=TreasureMaps.upgrade(old,map,sea);
-        if (next.getItem()!=ru.givler.caveabyss.item.ItemTreasureMap.INSTANCE || next.getItemDamage()!=53
-                || !next.getItem().isMap() || !next.getDisplayName().equals("Atlas")
-                || next.getTagCompound().hasKey("CaveCross") || next.getTagCompound().getByte("TreasureX")!=-31
-                || next.getTagCompound().getByte("TreasureZ")!=46 || map.colors[corner]!=0 || map.colors[corner+1]!=5)
-            throw new AssertionError("Legacy treasure map conversion");
-        System.out.println("Treasure map grid, outline, coast, marker and legacy migration passed");
+        System.out.println("Treasure map grid, outline and coast passed");
     }
 }

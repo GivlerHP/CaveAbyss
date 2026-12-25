@@ -4,13 +4,9 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import java.util.Random;
 import net.minecraft.block.Block;
-import net.minecraft.block.BlockFalling;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
-import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.entity.item.EntityFallingBlock;
 import net.minecraft.init.Blocks;
-import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.IBlockAccess;
@@ -24,28 +20,17 @@ import net.minecraftforge.common.util.ForgeDirection;
  * above 4 (or below a melting block); unsupported segments fall too. Falling icicles hurt
  * what they land on and shatter. Free tips drip snow dust.
  */
-public final class BlockIcicle extends BlockFalling {
+public final class BlockIcicle extends BlockFallingSpike {
     public static final int MAX_LENGTH = 4;
-    private static int renderId = 1;
     private final IIcon[] shapes = new IIcon[5];
 
     public BlockIcicle() {
-        super(Material.ice);
-        setBlockName("icicle");
-        setBlockTextureName("caveabyss:icicle_tip");
+        super(Material.ice, "icicle", "icicle_tip");
         setHardness(0.5F);
         setStepSound(soundTypeGlass);
-        setTickRandomly(true);
-        setCreativeTab(CreativeTabs.tabDecorations);
-        setBlockBounds(.3125F, 0, .3125F, .6875F, 1, .6875F);
     }
 
-    public static void setRenderId(int id) { renderId = id; }
-    @Override public int getRenderType() { return renderId; }
-    @Override public boolean isOpaqueCube() { return false; }
-    @Override public boolean renderAsNormalBlock() { return false; }
     @Override @SideOnly(Side.CLIENT) public int getRenderBlockPass() { return 1; }
-    @Override public int getMobilityFlag() { return 1; }
 
     private boolean anchored(IBlockAccess world, int x, int y, int z) {
         return world.isSideSolid(x, y + 1, z, ForgeDirection.DOWN, false);
@@ -119,17 +104,12 @@ public final class BlockIcicle extends BlockFalling {
     /** Falling icicles shatter on landing. */
     @Override public void func_149828_a(World world, int x, int y, int z, int meta) {
         world.playAuxSFX(2001, x, y, z, Block.getIdFromBlock(this));
-        world.setBlockToAir(x, y, z);
-        if (world.getGameRules().getGameRuleBooleanValue("doTileDrops")) dropBlockAsItem(world, x, y, z, 0, 0);
+        super.func_149828_a(world, x, y, z, meta);
     }
 
     @Override public void randomDisplayTick(World world, int x, int y, int z, Random random) {
         if (world.getBlock(x, y - 1, z) == this || !world.isAirBlock(x, y - 1, z) || random.nextFloat() > 0.05F) return;
         world.spawnParticle("snowshovel", x + .5, y - .05, z + .5, 0, -0.02, 0);
-    }
-
-    @Override public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) {
-        return AxisAlignedBB.getBoundingBox(x + .3125, y, z + .3125, x + .6875, y + 1, z + .6875);
     }
 
     @Override @SideOnly(Side.CLIENT)

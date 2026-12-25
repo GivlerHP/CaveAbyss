@@ -64,6 +64,7 @@ public final class BopIntegration {
         if (!Loader.isModLoaded("BiomesOPlenty")) return;
         deepOre = new BlockBopDeepslateOre();
         GameRegistry.registerBlock(deepOre, ItemBlockBopDeepslateOre.class, "deepslate_bop_ore");
+        ru.givler.caveabyss.block.CaveCreativeTab.INSTANCE.addOre(deepOre);
         for (int gem = 0; gem < BlockBopDeepslateOre.GEMS.length; gem++)
             OreDictionary.registerOre("ore" + capitalize(BlockBopDeepslateOre.GEMS[gem]),
                     new ItemStack(deepOre, 1, gem));

@@ -38,6 +38,7 @@ public final class Mf2Integration {
             ore.deep = new BlockMf2DeepslateOre(ore.name, ore.texture,
                     "mythic".equals(ore.texture) ? 6 : 5, ore.hardness, ore.resistance);
             GameRegistry.registerBlock(ore.deep, "deepslate_mf2_" + ore.texture + "_ore");
+            ru.givler.caveabyss.block.CaveCreativeTab.INSTANCE.addOre(ore.deep);
             OreDictionary.registerOre(ore.name, new ItemStack(ore.deep));
         }
     }

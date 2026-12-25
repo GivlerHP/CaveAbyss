@@ -292,6 +292,8 @@ public final class MagmaTrenches {
         if (Math.abs(dx0 * axis.cos + dz0 * axis.sin) > axis.length + 17
                 || Math.abs(dz0 * axis.cos - dx0 * axis.sin) > axis.width + 39) return reserved;
         int start = plan.start, end = plan.end;
+        long heatSeed = seed ^ Double.doubleToLongBits(axis.phase);
+        int obsidian = Block.getIdFromBlock(Blocks.obsidian);
         Tip first = new Tip(axis, -start), last = new Tip(axis, end);
         int water = Block.getIdFromBlock(Blocks.water);
         int magma = Block.getIdFromBlock(CaveBlocks.magma);
@@ -324,25 +326,14 @@ public final class MagmaTrenches {
             double roll = Math.sin(axis.phase + along * .055);
             int bottom = (axis.style == 2 ? -33 : axis.style == 4 ? -48 : -46)
                     + (int)Math.round(5 * roll);
-            boolean vent = cut >= .999 && trenchHeat(seed ^ Double.doubleToLongBits(axis.phase),along,across,halfBed,remaining);
-            int bed = carveColumn(lower, full, col, cut, bottom, vent, water, magma);
-            if (remaining <= 40 || cut < .999 || bed != bottom) continue;
+            int surface = cut >= .999
+                    ? trenchSurface(heatSeed, x, z, across, halfBed, remaining, magma, obsidian) : 0;
+            int bed = carveColumn(lower, full, col, cut, bottom, surface, water);
+            if (remaining <= 34 || cut < .999 || bed != bottom) continue;
             int i = (bottom + 64) * 256 + col;
-            if (lower[i + 256] != water || (lower[i]!=deep && lower[i]!=stone && lower[i]!=magma)) continue;
-            int radiusSq = pearlDistanceSq(axis, along, x, z);
-            if (radiusSq > 4) continue;
-            if (prismarine == null) {
-                if (radiusSq == 0) lower[i] = Block.getIdFromBlock(CaveBlocks.pearlVein);
-                continue;
-            }
-            // A solid mound rooted in the bed, with one exposed pearl at the crown.
-            int rise = radiusSq <= 1 ? 2 : 1;
-            for (int h=0; h<=rise; h++) {
-                int fleck = Math.floorMod(x * 734287 ^ z * 912931 ^ (int)seed ^ h*3923, 13);
-                lower[i + h*256] = radiusSq == 0 && h == rise
-                        ? Block.getIdFromBlock(CaveBlocks.pearlVein)
-                        : BiomeCaves.id(prismarine, fleck < (h==0 ? 8 : 4) ? 2 : 0);
-            }
+            if (lower[i + 256] != water || (lower[i]!=deep && lower[i]!=stone
+                    && lower[i]!=magma && lower[i]!=obsidian)) continue;
+            depositPrismarine(lower, i, plan, along, x, z, heatSeed, prismarine);
         }
         return reserved;
     }
@@ -431,7 +422,7 @@ public final class MagmaTrenches {
             double radial = distance / a.radius;
             int bottom = impact.height(radial,rough);
             boolean vent = cut > 0 && impact.vent(dx,dz,radial);
-            int bed = carveColumn(lower,full,col,cut,bottom,false,water,magma);
+            int bed = carveColumn(lower,full,col,cut,bottom,0,water);
             if (bed == Integer.MIN_VALUE) continue;
             if (bed == bottom && radial <= Impact.CORE) {
                 // Build the entire raised mass from stone down to the local basin floor.
@@ -450,24 +441,47 @@ public final class MagmaTrenches {
         }
     }
 
-    // Stretch the hot field along the curved fault and cool it towards both walls and tips.
-    static boolean trenchHeat(long seed, double along, double across, double halfBed, double remaining) {
-        if (halfBed <= 0 || Math.abs(across) >= halfBed) return false;
-        double broad = OceanCaves.noise(seed ^ 0x7FA1C3L, along/16, 0, across/5);
-        double detail = OceanCaves.noise(seed ^ 0xA752EL, along/6, 0, across/3);
-        double edge = Math.abs(across)/halfBed;
-        return .74*broad + .26*detail > .30 + .70*edge + .45*(1-smooth((remaining-32)/32));
+    // Independent samples like the crater apron, with the fault axis as the heat source.
+    static int trenchSurface(long seed, int x, int z, double across, double halfBed, double remaining,
+                             int magma, int obsidian) {
+        if (halfBed <= 0 || Math.abs(across) >= halfBed) return 0;
+        double fade = (1 - Math.abs(across) / halfBed) * smooth((remaining - 32) / 32);
+        double sample = OceanCaves.blockSample(seed, x, 0, z);
+        if (sample < .48 * fade * fade) return magma;
+        return sample < .48 * fade * fade + .22 * fade ? obsidian : 0;
     }
 
-    // Keep mineral centres independent of heat. Snap each centre in world
-    // coordinates so adjacent chunks cannot duplicate the find.
-    private static int pearlDistanceSq(Axis axis, double along, int x, int z) {
+    // Each column independently reconstructs its nearest mound, even across chunk borders.
+    private static void depositPrismarine(int[] lower, int i, Plan plan, double along, int x, int z,
+                                          long seed, Block prismarine) {
+        Axis axis = plan.axis;
         double cycle = Math.PI * 6;
         double peak = (Math.rint((axis.phase + along * .21) / cycle) * cycle - axis.phase) / .21;
-        double offset = axis.bend(peak) + 2.5 * Math.sin(axis.phase + peak * .095);
-        int dx = x - axis.x - (int)Math.round(peak * axis.cos - offset * axis.sin);
-        int dz = z - axis.z - (int)Math.round(peak * axis.sin + offset * axis.cos);
-        return dx * dx + dz * dz;
+        if (Math.abs(peak - along) > 7 || Math.min(plan.start + peak, plan.end - peak) <= 41) return;
+        double offset = axis.bend(peak) + Math.min(2.5, axis.bed * .28) * Math.sin(axis.phase + peak * .095);
+        int cx = axis.x + (int)Math.round(peak * axis.cos - offset * axis.sin);
+        int cz = axis.z + (int)Math.round(peak * axis.sin + offset * axis.cos);
+        int dx = x - cx, dz = z - cz;
+        int distanceSq = dx * dx + dz * dz;
+        if (distanceSq > 36) return;
+        int pearl = Block.getIdFromBlock(CaveBlocks.pearlVein);
+        if (prismarine == null) {
+            if (distanceSq == 0) lower[i] = pearl;
+            return;
+        }
+        double size = OceanCaves.blockSample(seed, cx, 1, cz);
+        double rough = OceanCaves.noise(seed ^ 0x50524953L, x / 2.4, 0, z / 2.4) - .5;
+        double radius = 3.2 + 1.5 * size + 2.5 * rough;
+        double interior = 1 - Math.sqrt(distanceSq) / radius;
+        if (interior <= 0) return;
+        int rise = Math.max(1, (int)Math.round(1 + (2.5 + size) * interior + 1.6 * rough));
+        // Leave a solid shell on top and on all four sides, including one-block bed steps.
+        if (distanceSq <= 1) rise = Math.max(3, rise);
+        for (int h = 0; h <= rise; h++) {
+            double fleck = OceanCaves.blockSample(seed ^ 0xD4A7L, x, h, z);
+            lower[i + h * 256] = distanceSq == 0 && h == 1 ? pearl
+                    : BiomeCaves.id(prismarine, fleck < (h == 0 ? .62 : .32) ? 2 : 0);
+        }
     }
 
     // Later geodes and rare caves can hollow out the rock again. Keep solid
@@ -481,6 +495,7 @@ public final class MagmaTrenches {
         int deep = Block.getIdFromBlock(CaveBlocks.deepslate);
         int stone = Block.getIdFromBlock(Blocks.stone);
         int magma = Block.getIdFromBlock(CaveBlocks.magma);
+        int obsidian = Block.getIdFromBlock(Blocks.obsidian);
         int pearl = Block.getIdFromBlock(CaveBlocks.pearlVein);
         Block prismarine = OceanContent.prismarine();
         int iron=oreId(CaveBlocks.ironOre), gold=oreId(CaveBlocks.goldOre);
@@ -490,7 +505,7 @@ public final class MagmaTrenches {
             if (!reserved[col]) continue;
             for (int i = 8 * 256 + col; i < before.length; i += 256) {
                 if (before[i]==iron || before[i]==gold || before[i]==silver || before[i]==tungsten
-                        || before[i] == magma || before[i] == pearl || (before[i] & 65535) == prism
+                        || before[i] == magma || before[i] == obsidian || before[i] == pearl || (before[i] & 65535) == prism
                         || ((before[i] == deep || before[i] == stone)
                         && (full[i] == 0 || full[i] == water))) full[i] = before[i];
             }
@@ -503,7 +518,7 @@ public final class MagmaTrenches {
     }
 
     static int carveColumn(int[] lower, int[] full, int col, double cut, int bottom,
-                            boolean vent, int water, int magma) {
+                            int surface, int water) {
         int top = 62;
         if (full[126 * 256 + col] == Block.getIdFromBlock(Blocks.ice)) top--;
         int floor = top;
@@ -537,11 +552,11 @@ public final class MagmaTrenches {
                     || (y >= target - 3 && (b == Blocks.lava || b == Blocks.flowing_lava)))
                 data[i] = y < 0 ? deep : stone;
         }
-        if (vent && target == bottom) {
+        if (surface != 0 && target == bottom) {
             int i = (target + 64) * 256 + col;
             int support = lower[i - 256] & 65535;
             if (support == Block.getIdFromBlock(CaveBlocks.deepslate) || support == Block.getIdFromBlock(Blocks.stone))
-                lower[i] = magma;
+                lower[i] = surface;
         }
         return target;
     }

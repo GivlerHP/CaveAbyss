@@ -4,7 +4,6 @@ import java.util.Random;
 import net.minecraft.block.Block;
 import net.minecraft.block.IGrowable;
 import net.minecraft.block.material.Material;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
 
@@ -13,18 +12,15 @@ import net.minecraft.world.World;
  * "moss_patch_bonemeal": stone-like ground within an uneven radius of 1..3 turns into
  * moss, and part of the new surface gets a carpet or grass on top.
  */
-public final class BlockMoss extends Block implements IGrowable {
+public final class BlockMoss extends BlockBase implements IGrowable {
     private final boolean pale;
 
     public BlockMoss(boolean pale) {
-        super(Material.grass);
+        super(Material.grass, pale ? "pale_moss_block" : "moss_block");
         this.pale = pale;
-        String name = pale ? "pale_moss_block" : "moss_block";
-        setBlockName(name).setBlockTextureName("caveabyss:" + name);
         setHardness(0.1F);
         setStepSound(soundTypeGrass);
         setHarvestLevel("hoe", 0);
-        setCreativeTab(CreativeTabs.tabBlock);
     }
 
     /** Ground that moss and lush patches may replace. */

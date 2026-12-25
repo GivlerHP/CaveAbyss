@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.block.Block;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
@@ -30,8 +29,8 @@ public final class RawMetalDrops {
         for (int i = 0; i < METALS.length; i++) {
             String name = "raw_" + METALS[i].toLowerCase();
             FALLBACK[i] = new Item().setUnlocalizedName(name)
-                    .setTextureName("caveabyss:" + name)
-                    .setCreativeTab(CreativeTabs.tabMaterials);
+                    .setTextureName("caveabyss:" + name);
+            CaveCreativeTab.INSTANCE.addMetal(FALLBACK[i]);
             GameRegistry.registerItem(FALLBACK[i], name);
         }
     }

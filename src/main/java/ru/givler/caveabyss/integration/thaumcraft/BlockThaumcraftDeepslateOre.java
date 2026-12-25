@@ -48,7 +48,6 @@ public final class BlockThaumcraftDeepslateOre extends Block {
         setHardness(4.5F);
         setResistance(6.0F);
         setStepSound(soundTypeStone);
-        setCreativeTab(CreativeTabs.tabBlock);
         if (Loader.isModLoaded("minefantasy2")) {
             for (int metadata = 0; metadata < 8; metadata++)
                 setHarvestLevel("pickaxe", 5, metadata);

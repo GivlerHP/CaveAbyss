@@ -15,6 +15,7 @@ public final class BlockDeepslateOre extends BlockOre {
     public BlockDeepslateOre(String name, Block vanillaOre, int harvestLevel) {
         this.vanillaOre = vanillaOre;
         setBlockName(name);
+        setCreativeTab(CaveCreativeTab.INSTANCE);
         setBlockTextureName("caveabyss:" + name);
         setHardness(4.5F);
         setResistance(6.0F);

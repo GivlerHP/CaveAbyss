@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Random;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
@@ -14,17 +13,14 @@ import net.minecraftforge.common.IShearable;
 import net.minecraftforge.common.util.ForgeDirection;
 
 /** Non-colliding plant that must keep a support block; drops through shears when {@link #shearOnly}. */
-public abstract class BlockCavePlant extends Block implements IShearable {
+public abstract class BlockCavePlant extends BlockBase implements IShearable {
     protected boolean shearOnly;
     private static int crossRender = 1;
 
     protected BlockCavePlant(String name) {
-        super(Material.plants);
-        setBlockName(name);
-        setBlockTextureName("caveabyss:" + name);
+        super(Material.plants, name);
         setHardness(0F);
         setStepSound(soundTypeGrass);
-        setCreativeTab(CreativeTabs.tabDecorations);
     }
 
     /** Support check used by placement, neighbour updates and world generation. */

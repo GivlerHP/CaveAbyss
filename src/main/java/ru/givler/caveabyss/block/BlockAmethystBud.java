@@ -12,7 +12,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
 /** Metadata 0..5 is the outward-facing side, as in vanilla's six directions. */
-public class BlockAmethystBud extends Block {
+public class BlockAmethystBud extends BlockBase {
     private static int renderId = -1;
     private static final int[] DX = {0, 0, 0, 0, -1, 1};
     private static final int[] DY = {-1, 1, 0, 0, 0, 0};
@@ -37,11 +37,9 @@ public class BlockAmethystBud extends Block {
     }
 
     public BlockAmethystBud(String name, int stage, boolean aquamarine) {
-        super(aquamarine ? Material.water : Material.glass);
+        super(aquamarine ? Material.water : Material.glass, name, (aquamarine ? "mf2/" : "") + name);
         this.stage = stage;
         this.aquamarine = aquamarine;
-        setBlockName(name);
-        setBlockTextureName("caveabyss:" + (aquamarine ? "mf2/" : "") + name);
         setHardness(1.5F);
         setResistance(1.5F);
         setStepSound(soundTypeGlass);

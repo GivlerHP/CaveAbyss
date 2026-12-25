@@ -9,6 +9,7 @@ import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import ru.givler.caveabyss.network.MinusOneNetwork;
 import ru.givler.caveabyss.block.CaveBlocks;
+import ru.givler.caveabyss.block.ModernBlockEvents;
 import ru.givler.caveabyss.block.RawMetalDrops;
 import ru.givler.caveabyss.proxy.CommonProxy;
 import ru.givler.caveabyss.integration.thaumcraft.ThaumcraftIntegration;
@@ -37,6 +38,7 @@ public class CaveAbyss {
 		ru.givler.caveabyss.config.MigrationConfig.load(new java.io.File(event.getModConfigurationDirectory(), "caveabyss.cfg"));
 		DeepOreConfig.load(new java.io.File(event.getModConfigurationDirectory(), "caveabyss-ores.cfg"));
 		CaveBlocks.register();
+		net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new ModernBlockEvents());
 		RawMetalDrops.registerItems();
 		cpw.mods.fml.common.registry.GameRegistry.registerItem(ru.givler.caveabyss.item.ItemTreasureMap.INSTANCE, "buried_treasure_map");
 		net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new RawMetalDrops());

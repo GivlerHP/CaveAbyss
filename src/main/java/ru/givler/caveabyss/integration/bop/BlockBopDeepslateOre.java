@@ -29,7 +29,6 @@ public final class BlockBopDeepslateOre extends Block {
         setHardness(3.5F);
         setResistance(6.0F);
         setStepSound(soundTypeStone);
-        setCreativeTab(CreativeTabs.tabBlock);
         for (int metadata = 0; metadata < GEMS.length; metadata++)
             setHarvestLevel("pickaxe", Loader.isModLoaded("minefantasy2") ? 5 : 2, metadata);
     }

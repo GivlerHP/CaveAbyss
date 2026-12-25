@@ -4,7 +4,6 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import java.util.List;
 import net.minecraft.block.material.Material;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -20,7 +19,7 @@ public final class ItemAbyssalPearl extends Item {
         setUnlocalizedName("abyssal_pearl");
         setTextureName("caveabyss:abyssal_pearl");
         setMaxStackSize(1);
-        setCreativeTab(CreativeTabs.tabTools);
+        setCreativeTab(ru.givler.caveabyss.block.CaveCreativeTab.INSTANCE);
     }
 
     // Per player, so switching between pearls cannot bypass the cooldown.

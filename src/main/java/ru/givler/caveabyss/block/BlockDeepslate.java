@@ -4,20 +4,17 @@ import java.util.Random;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.item.Item;
 import net.minecraft.util.IIcon;
 
-public final class BlockDeepslate extends Block {
+public final class BlockDeepslate extends BlockBase {
     @SideOnly(Side.CLIENT)
     private IIcon topIcon;
 
     public BlockDeepslate() {
-        super(Material.rock);
-        setBlockName("deepslate");
-        setBlockTextureName("caveabyss:deepslate");
+        super(Material.rock, "deepslate");
         setHardness(3.0F);
         setResistance(6.0F);
         setStepSound(soundTypeStone);

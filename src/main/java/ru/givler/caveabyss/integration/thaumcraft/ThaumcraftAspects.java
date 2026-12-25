@@ -14,6 +14,7 @@ public final class ThaumcraftAspects {
         for (String stone : new String[]{"deepslate", "cobbled_deepslate", "polished_deepslate",
                 "deepslate_bricks", "cracked_deepslate_bricks", "deepslate_tiles",
                 "cracked_deepslate_tiles", "chiseled_deepslate", "smooth_basalt", "calcite",
+                "polished_calcite", "polished_calcite_bricks", "reinforced_deepslate",
                 "dripstone_block", "pointed_dripstone"}) tag(stone, a(Aspect.EARTH, 2));
         tag("deepslate_coal_ore", a(Aspect.EARTH, 1, Aspect.ENERGY, 2, Aspect.FIRE, 1));
         tag("deepslate_iron_ore", a(Aspect.EARTH, 1, Aspect.METAL, 3));

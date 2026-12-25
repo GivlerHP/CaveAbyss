@@ -15,7 +15,7 @@ apply plugin: 'idea'
 project.sourceCompatibility = '1.8'
 project.targetCompatibility = '1.8'
 
-version = "1.1.0.0"
+version = "1.1.0.11"
 group = "ru.givler.caveabyss"
 archivesBaseName = "CaveAbyss"
 
@@ -32,7 +32,7 @@ repositories {
 }
 
 def rtgDevJar = 'RTG-Ariamis-dev.jar'
-def mboDevJar = 'MoreBeyondOrdinary-1.27.54-deobf.jar'
+def mboDevJar = 'MoreBeyondOrdinary-1.28.5-deobf.jar'
 dependencies {
     implementation fileTree(dir: 'libs', include: '*.jar', exclude: ['MoreBeyondOrdinary-*.jar', 'RTG-*.jar'])
     implementation files("libs/$mboDevJar", "libs/$rtgDevJar")
@@ -163,3 +163,21 @@ task verifyOcean(type: JavaExec, dependsOn: testClasses) {
     main = 'ru.givler.caveabyss.world.OceanSmoke'
 }
 check.dependsOn verifyOcean
+
+task verifyBuildingBlocks(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'ru.givler.caveabyss.block.BuildingSmoke'
+}
+check.dependsOn verifyBuildingBlocks
+
+task verifyRussianLocalization(dependsOn: processResources) {
+    doLast {
+        def lang = new File(processResources.destinationDir, 'assets/caveabyss/lang/ru_RU.lang')
+        // UTF-8 re-saved through Windows-1251 still decodes as valid UTF-8.
+        lang.eachLine('UTF-8') { line, number ->
+            if (line =~ /\uFFFD|(?:[\u0420\u0421][\u0080-\uFFFF]){3}/)
+                throw new GradleException("Invalid Russian localization at ru_RU.lang:$number")
+        }
+    }
+}
+check.dependsOn verifyRussianLocalization

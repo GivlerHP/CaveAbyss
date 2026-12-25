@@ -7,7 +7,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockBreakable;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLivingBase;
@@ -38,7 +37,7 @@ public final class BlockBrittleIce extends BlockBreakable {
         setLightOpacity(3);
         setStepSound(soundTypeGlass);
         setTickRandomly(true);
-        setCreativeTab(CreativeTabs.tabBlock);
+        setCreativeTab(CaveCreativeTab.INSTANCE);
     }
 
     @Override @SideOnly(Side.CLIENT) public int getRenderBlockPass() { return 1; }

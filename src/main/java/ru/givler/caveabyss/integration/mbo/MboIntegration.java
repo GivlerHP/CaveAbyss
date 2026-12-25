@@ -3,6 +3,8 @@ package ru.givler.caveabyss.integration.mbo;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.registry.GameRegistry;
 import net.minecraft.block.Block;
+import net.minecraft.item.ItemStack;
+import java.util.List;
 import ru.givler.caveabyss.world.DeepWorldGenerator;
 import ru.givler.caveabyss.block.CaveBlocks;
 
@@ -14,6 +16,16 @@ public final class MboIntegration {
     private static final int[] DZ = {0, 0, -1, 1, 0, 0};
 
     private MboIntegration() { }
+
+    /** MBO registers these during init, after CaveAbyss has registered the source blocks. */
+    public static void addCreativeShapes(List<ItemStack> items, String name) {
+        if (!Loader.isModLoaded("mbo")) return;
+        String suffix = "_caveabyss_" + name + "_0";
+        for (String prefix : new String[] {"VerticalSlab", "QuarterColumn", "QuarterCube"}) {
+            Block shape = GameRegistry.findBlock("mbo", prefix + suffix);
+            if (shape != null) items.add(new ItemStack(shape));
+        }
+    }
 
     public static void postInit() {
         DripstoneCauldrons.init();
