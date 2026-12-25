@@ -29,7 +29,8 @@ public final class CaveBlocks {
     public static Block magma, seagrass, tallSeagrass, kelp;
     public static Block dripstoneBlock, pointedDripstone;
     public static Block[] aquamarineBuds = new Block[4];
-    public static Item amethystShard;
+    public static Item amethystShard, abyssalPearl;
+    public static Block pearlVein;
     public static Block mossBlock, mossCarpet, paleMossBlock, paleMossCarpet, paleHangingMoss;
     public static Block caveVines, sporeBlossom, glowLichen, hangingRoots, rootedDirt, mud;
     public static Block bigDripleaf, smallDripleaf, dryGrass;
@@ -86,6 +87,17 @@ public final class CaveBlocks {
                 aquamarineBuds[i] = register(new BlockAmethystBud(aquamarineStages[i], i, true),
                         aquamarineStages[i]);
         }
+        abyssalPearl = new ru.givler.caveabyss.item.ItemAbyssalPearl();
+        GameRegistry.registerItem(abyssalPearl, "abyssal_pearl");
+        pearlVein = register(new Block(Material.rock) {
+            @Override public Item getItemDropped(int meta, java.util.Random r, int fortune) {
+                return abyssalPearl;
+            }
+            @Override protected boolean canSilkHarvest() { return false; }
+        }.setBlockName("pearl_vein").setBlockTextureName("caveabyss:pearl_vein")
+                .setHardness(3F).setResistance(6F).setLightLevel(7F / 15F)
+                .setCreativeTab(net.minecraft.creativetab.CreativeTabs.tabBlock), "pearl_vein");
+        pearlVein.setHarvestLevel("pickaxe", 2);
     }
 
     /** Blocks ported from modern lush, dripstone and pale garden content (26.3 behaviour). */

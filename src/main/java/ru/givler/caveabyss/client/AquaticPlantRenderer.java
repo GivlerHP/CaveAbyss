@@ -3,6 +3,8 @@ package ru.givler.caveabyss.client;
 import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
 import cpw.mods.fml.client.registry.RenderingRegistry;
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
+import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.init.Blocks;
@@ -12,7 +14,7 @@ import org.lwjgl.opengl.GL11;
 import ru.givler.caveabyss.block.BlockKelp;
 import ru.givler.caveabyss.block.BlockSeagrass;
 
-/** Draw the ordinary water cell and the crossed plant in the same translucent pass. */
+/** Cut out transparent plant pixels before the translucent water pass. */
 public final class AquaticPlantRenderer implements ISimpleBlockRenderingHandler {
     private final int renderId;
 
@@ -28,18 +30,26 @@ public final class AquaticPlantRenderer implements ISimpleBlockRenderingHandler 
     @Override
     public boolean renderWorldBlock(IBlockAccess world, int x, int y, int z,
                                     Block block, int modelId, RenderBlocks renderer) {
-        IBlockAccess original = renderer.blockAccess;
-        renderer.blockAccess = new SourceWaterView(original);
-        try {
-            renderer.renderBlockLiquid(Blocks.water, x, y, z);
-        } finally {
-            renderer.blockAccess = original;
+        int pass = ForgeHooksClient.getWorldRenderPass();
+        // Renderers outside a chunk build may request the complete block (pass -1).
+        if (pass != 0) {
+            IBlockAccess original = renderer.blockAccess;
+            renderer.blockAccess = new SourceWaterView(original);
+            try {
+                boolean drawn = renderer.renderBlockLiquid(Blocks.water, x, y, z);
+                if (pass == 1) return drawn;
+            } finally {
+                renderer.blockAccess = original;
+            }
         }
         int metadata = world.getBlockMetadata(x, y, z);
-        if (block instanceof BlockKelp && world.getBlock(x, y + 1, z) == block)
+        Block above = world.getBlock(x, y + 1, z);
+        // Source water ends at 8/9 of a block. Keep the tip just below it.
+        double height = above.getMaterial() == Material.water ? 1.0 : 0.875;
+        if (block instanceof BlockKelp && above == block)
             metadata = 10;
         drawPlant(Tessellator.instance, block.getIcon(0, metadata),
-                x, y, z, block.getMixedBrightnessForBlock(world, x, y, z));
+                x, y, z, height, block.getMixedBrightnessForBlock(world, x, y, z));
         return true;
     }
 
@@ -49,13 +59,13 @@ public final class AquaticPlantRenderer implements ISimpleBlockRenderingHandler 
         GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
         Tessellator tess = Tessellator.instance;
         tess.startDrawingQuads();
-        drawPlant(tess, block.getIcon(0, metadata), 0, 0, 0, 0xF000F0);
+        drawPlant(tess, block.getIcon(0, metadata), 0, 0, 0, 1.0, 0xF000F0);
         tess.draw();
         GL11.glPopMatrix();
     }
 
     private static void drawPlant(Tessellator tess, IIcon icon, double x, double y, double z,
-                                  int brightness) {
+                                  double height, int brightness) {
         tess.setBrightness(brightness);
         tess.setColorOpaque_F(1, 1, 1);
         double u0 = icon.getMinU(), u1 = icon.getMaxU();
@@ -67,10 +77,10 @@ public final class AquaticPlantRenderer implements ISimpleBlockRenderingHandler 
             double bz = z + 1;
             tess.addVertexWithUV(ax, y, az, u0, v1);
             tess.addVertexWithUV(bx, y, bz, u1, v1);
-            tess.addVertexWithUV(bx, y + 1, bz, u1, v0);
-            tess.addVertexWithUV(ax, y + 1, az, u0, v0);
-            tess.addVertexWithUV(ax, y + 1, az, u0, v0);
-            tess.addVertexWithUV(bx, y + 1, bz, u1, v0);
+            tess.addVertexWithUV(bx, y + height, bz, u1, v0);
+            tess.addVertexWithUV(ax, y + height, az, u0, v0);
+            tess.addVertexWithUV(ax, y + height, az, u0, v0);
+            tess.addVertexWithUV(bx, y + height, bz, u1, v0);
             tess.addVertexWithUV(bx, y, bz, u1, v1);
             tess.addVertexWithUV(ax, y, az, u0, v1);
         }

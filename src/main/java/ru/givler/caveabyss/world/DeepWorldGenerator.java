@@ -85,8 +85,8 @@ public final class DeepWorldGenerator {
         if (connectCaves && !ocean && !continued)
             connectToVanillaCave(blocks, terrain, stone, deepslate, seed, chunkX, chunkZ, connectionCeiling);
         if (!ocean) fillDeepLiquids(terrain, random);
-        OceanCaves.generate(world, seed, chunkX, chunkZ, terrain,
-                connectCaves ? blocks : null);
+        boolean[] trench = OceanCaves.generateWithTrenches(world, seed, chunkX, chunkZ, terrain,
+                connectCaves ? blocks : null, newChunk ? full : null);
         MountainCaves.line(world, chunkX, chunkZ, terrain);
 
         int[] beforeOres = terrain.clone();
@@ -121,6 +121,7 @@ public final class DeepWorldGenerator {
         BiomeCaves.decorate(world, chunkX, chunkZ, full, pockets);
         // Rare hand-shaped caves (grotto, lake, hive, temple, cathedral, oasis) override the styling.
         RareCaves.generate(world, chunkX, chunkZ, full);
+        if (trench != null) MagmaTrenches.protectWalls(trench, beforeOres, full);
         System.arraycopy(full, 0, terrain, 0, terrain.length);
         if (newChunk) {
             int[] edits = BiomeCaves.upperEdits(full, upperBefore);

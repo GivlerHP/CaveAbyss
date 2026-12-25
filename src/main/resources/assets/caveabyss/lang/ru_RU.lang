@@ -85,3 +85,9 @@ tile.ice_crystal.name=Ледяной кристалл
 tile.packed_ice_bricks.name=Кирпичи из плотного льда
 tile.chiseled_packed_ice.name=Резной плотный лёд
 tile.snow_bricks.name=Снежные кирпичи
+
+item.abyssal_pearl.name=Жемчужина глубин
+item.abyssal_pearl.desc=ПКМ под водой — рывок вверх. Перезарядка: %s с
+tile.pearl_vein.name=Жемчужная жила
+
+item.caveabyss.buried_treasure_map.name=Карта сокровищ

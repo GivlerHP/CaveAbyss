@@ -27,7 +27,7 @@ public final class MagmaBubbleEffects {
             return;
         }
         if (minecraft.isGamePaused()) return;
-        int px = MathHelper.floor_double(player.posX), py = MathHelper.floor_double(player.posY);
+        int px = MathHelper.floor_double(player.posX), py = MathHelper.floor_double(player.boundingBox.minY + .001);
         int pz = MathHelper.floor_double(player.posZ);
         boolean insideColumn = MagmaBubbleColumns.isInColumn(world, px, py, pz);
         if (insideColumn) {
@@ -42,22 +42,25 @@ public final class MagmaBubbleEffects {
         wasInsideColumn = insideColumn;
         if (world.getTotalWorldTime() % 6 != 0) return;
         int minY = world.provider.dimensionId == 0 ? -64 : 0;
+        boolean playedAmbient = false;
         for (int x = px - 6; x <= px + 6; x++) for (int z = pz - 6; z <= pz + 6; z++) {
             if (!world.getChunkProvider().chunkExists(x >> 4, z >> 4)) continue;
-            for (int y = Math.max(minY, py - 12); y <= Math.min(py + 3, 254); y++) {
+            for (int y = Math.max(minY, py - MagmaBubbleColumns.HEIGHT); y <= Math.min(py + 3, 254); y++) {
                 if (world.getBlock(x, y, z) != CaveBlocks.magma
                         || !MagmaBubbleColumns.isColumnWater(world, x, y + 1, z)) continue;
-                for (int height = y + 1; height <= Math.min(y + 8, py + 8)
+                for (int height = y + 1; height <= y + MagmaBubbleColumns.HEIGHT
                         && MagmaBubbleColumns.isColumnWater(world, x, height, z); height++) {
                     spawnDescendingBubble(minecraft, world,
                             x + 0.2D + world.rand.nextDouble() * 0.6D,
                             height + world.rand.nextDouble(),
                             z + 0.2D + world.rand.nextDouble() * 0.6D);
                 }
-                if (world.getTotalWorldTime() % 90 == 0)
+                if (!playedAmbient && world.getTotalWorldTime() % 90 == 0) {
+                    playedAmbient = true;
                     minecraft.getSoundHandler().playSound(new PositionedSoundRecord(
                             new ResourceLocation("caveabyss", "bubble_column.whirlpool_ambient"),
                             0.45F, 1.0F, x + 0.5F, y + 1.5F, z + 0.5F));
+                }
             }
         }
     }

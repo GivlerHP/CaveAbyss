@@ -11,11 +11,12 @@ import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 import ru.givler.caveabyss.world.BiomeCaves;
 import ru.givler.caveabyss.world.CaveStructures;
+import ru.givler.caveabyss.world.MagmaTrenches;
 import ru.givler.caveabyss.world.RareCaves;
 
 /** /caveabyss locate &lt;kind&gt;: finds rare caves, cave structures and biome cave themes for testing. */
 public final class CommandCaveAbyss extends CommandBase {
-    private static final String[] STRUCTURES = {"camp", "lab"};
+    private static final String[] STRUCTURES = {"camp", "lab", "crater", "meteor"};
 
     @Override public String getCommandName() { return "caveabyss"; }
 
@@ -42,7 +43,11 @@ public final class CommandCaveAbyss extends CommandBase {
         String kind = args[1];
         int[] found;
         String note;
-        if (kind.equals("camp") || kind.equals("lab")) {
+        if (kind.equals("crater") || kind.equals("meteor")) {
+            found = MagmaTrenches.locateCrater(world.getWorldChunkManager(), world.getSeed(), from.posX, from.posZ, 24);
+            note = found == null ? "" : " (predicted crater, radius " + found[3]
+                    + ", surface /tp " + found[0] + " 75 " + found[2] + ")";
+        } else if (kind.equals("camp") || kind.equals("lab")) {
             found = CaveStructures.locateChunk(world, kind, from.posX, from.posZ, 64);
             note = " (chunk rolled it; built only where a cave floor fits, Y -56..-6)";
         } else if (Arrays.asList(RareCaves.KINDS).contains(kind)) {

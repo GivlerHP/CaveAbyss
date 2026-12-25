@@ -46,6 +46,7 @@ public final class BlockKelp extends Block {
     }
     @Override public int getRenderType() { return renderId; }
     @Override public int getRenderBlockPass() { return 1; }
+    @Override public boolean canRenderInPass(int pass) { return pass == 0 || pass == 1; }
     @Override public boolean isOpaqueCube() { return false; }
     @Override public boolean renderAsNormalBlock() { return false; }
     @Override public boolean isReplaceable(IBlockAccess world, int x, int y, int z) { return false; }

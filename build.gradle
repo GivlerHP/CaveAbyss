@@ -15,7 +15,7 @@ apply plugin: 'idea'
 project.sourceCompatibility = '1.8'
 project.targetCompatibility = '1.8'
 
-version = "1.0.2.66"
+version = "1.1.0.0"
 group = "ru.givler.caveabyss"
 archivesBaseName = "CaveAbyss"
 
@@ -31,14 +31,33 @@ repositories {
     flatDir { dirs 'libs' }
 }
 
+def rtgDevJar = 'RTG-Ariamis-dev.jar'
+def mboDevJar = 'MoreBeyondOrdinary-1.27.54-deobf.jar'
 dependencies {
-    implementation fileTree(dir: 'libs', include: '*.jar')
+    implementation fileTree(dir: 'libs', include: '*.jar', exclude: ['MoreBeyondOrdinary-*.jar', 'RTG-*.jar'])
+    implementation files("libs/$mboDevJar", "libs/$rtgDevJar")
+}
+
+// ForgeGradle also adds its own libs file tree. Filter that tree on every
+// source set, including smoke tests and their transitive runtime classpaths.
+def currentDevJar = { File jar ->
+    (!jar.name.startsWith('MoreBeyondOrdinary-') || jar.name == mboDevJar) &&
+        (!jar.name.startsWith('RTG-') || jar.name == rtgDevJar)
+}
+sourceSets.all { set ->
+    set.compileClasspath = set.compileClasspath.filter(currentDevJar)
+    set.runtimeClasspath = set.runtimeClasspath.filter(currentDevJar)
 }
 
 // Dependencies are MCP-mapped dev JARs in libs. UniMixins must bootstrap first.
 afterEvaluate {
     tasks.matching { it.name == 'runClient' || it.name == 'run' }.all {
-        classpath = files('libs/AAunimixins-all-1.7.10-0.3.1.jar') + classpath
+        classpath = files('libs/AAunimixins-all-1.7.10-0.3.1.jar') + classpath.filter(currentDevJar)
+        doFirst {
+            def activeMbo = classpath.files.findAll { it.name.startsWith('MoreBeyondOrdinary-') }
+            if (activeMbo.size() != 1 || activeMbo.first().name != mboDevJar)
+                throw new GradleException("Unexpected MBO runtime: " + activeMbo)
+        }
         args '--tweakClass', 'org.spongepowered.asm.launch.MixinTweaker'
         jvmArgs '-noverify'
         systemProperty 'org.lwjgl.librarypath', file('.dev-dependencies/natives').absolutePath
@@ -121,11 +140,13 @@ task verifyDevDependencies {
     doLast {
         def cp = tasks.runClient.classpath.files
         if (cp.any { it.parentFile?.name == '.dev-dependencies' }) throw new GradleException('Dev JARs must come from libs')
-        ['MoreBeyondOrdinary-1.26.67-deobf.jar', 'MF2-dev.jar', 'angelica-2.2.33-dev.jar', 'gtnhlib-0.11.54-dev.jar'].each { name ->
+        [rtgDevJar, mboDevJar, 'MF2-dev.jar', 'angelica-2.2.33-dev.jar', 'gtnhlib-0.11.54-dev.jar'].each { name ->
             if (cp.count { it.name == name } != 1) throw new GradleException("Missing/duplicate dev dependency: " + name)
         }
-        if (cp.any { it.name == 'MoreBeyondOrdinary-1.26.0-deobf.jar' || it.name == 'CodeChickenCore-1.7.10-1.0.7.48-universal.jar' })
-            throw new GradleException('Old MBO/CodeChickenCore on dev runtime')
+        if (cp.any { (it.name.startsWith('RTG-') && it.name != rtgDevJar) ||
+                     (it.name.startsWith('MoreBeyondOrdinary-') && it.name != mboDevJar) ||
+                     it.name == 'CodeChickenCore-1.7.10-1.0.7.48-universal.jar' })
+            throw new GradleException('Old RTG/MBO/CodeChickenCore on dev runtime')
         file('build/dev-dependencies.list').text = cp.collect { it.absolutePath }.join('\n')
         println 'Dev runtime: current MBO/MF2, Angelica, GTNHLib and UniMixins; old renderer dependencies excluded'
     }
@@ -136,3 +157,9 @@ task verifyThaumcraftAspects(type: JavaExec, dependsOn: testClasses) {
     classpath = sourceSets.test.runtimeClasspath
     main = 'ru.givler.caveabyss.integration.thaumcraft.ThaumcraftAspectsSmoke'
 }
+
+task verifyOcean(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'ru.givler.caveabyss.world.OceanSmoke'
+}
+check.dependsOn verifyOcean

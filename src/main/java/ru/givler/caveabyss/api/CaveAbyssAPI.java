@@ -13,6 +13,11 @@ public final class CaveAbyssAPI {
 
     private CaveAbyssAPI() { }
 
+    /** Server-side map of an existing location. Does not generate terrain or schedule loot. */
+    public static net.minecraft.item.ItemStack treasureMap(World world,int x,int z) {
+        return ru.givler.caveabyss.world.TreasureMaps.forTarget(world,x,z);
+    }
+
     public static boolean hasDeepLayer(World world) {
         return world != null && world.provider != null && world.provider.dimensionId == 0;
     }

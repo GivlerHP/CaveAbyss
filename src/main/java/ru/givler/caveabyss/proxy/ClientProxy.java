@@ -27,6 +27,7 @@ public class ClientProxy extends CommonProxy {
 				ru.givler.caveabyss.entity.EntityFallingIcicle.class,
 				new ru.givler.caveabyss.client.FallingDripstoneRenderer());
 		AmethystBudRenderer.register();
+		ru.givler.caveabyss.client.TreasureMapRenderer.register();
 		ru.givler.caveabyss.client.PointedDripstoneRenderer.register();
 		AquaticPlantRenderer.register();
 		ru.givler.caveabyss.client.ModernPlantRenderer.register();

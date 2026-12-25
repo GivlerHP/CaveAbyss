@@ -19,6 +19,7 @@ public final class MboIntegration {
         DripstoneCauldrons.init();
         tuff = Loader.isModLoaded("mbo") ? GameRegistry.findBlock("mbo", "BlockTuff") : null;
         registerColoredLightHeight();
+        if (Loader.isModLoaded("mbo")) OceanContent.postInit();
     }
 
     /** No hard MBO dependency: older MBO versions and standalone CaveAbyss remain usable. */

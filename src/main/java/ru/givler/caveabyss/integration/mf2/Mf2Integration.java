@@ -11,6 +11,7 @@ import net.minecraftforge.oredict.OreDictionary;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import ru.givler.caveabyss.config.DeepOreConfig;
+import ru.givler.caveabyss.world.OceanLoot;
 
 /** Places MF2 ores into independently configured negative-layer bands. */
 public final class Mf2Integration {
@@ -43,11 +44,30 @@ public final class Mf2Integration {
 
     public static void postInit() {
         if (!present) return;
+        OceanLoot.add(OceanLoot.RUIN, GameRegistry.findItem("minefantasy2", "MF_Com_ingotCopper"), 2, 5, 8);
+        OceanLoot.add(OceanLoot.RUIN, GameRegistry.findItem("minefantasy2", "MF_Com_ingotTin"), 1, 3, 6);
+        OceanLoot.add(OceanLoot.RUIN, GameRegistry.findItem("minefantasy2", "MF_Com_ingotBronze"), 1, 2, 4);
+        OceanLoot.add(OceanLoot.RUIN, GameRegistry.findItem("minefantasy2", "MF_Com_ingotSilver"), 1, 2, 2);
+        OceanLoot.add(OceanLoot.RUIN, GameRegistry.findItem("minefantasy2", "MF_Com_bronze_gears"), 1, 2, 3);
+        for (String table : new String[]{OceanLoot.TREASURE, OceanLoot.BURIED}) {
+            OceanLoot.add(table, GameRegistry.findItem("minefantasy2", "MF_Com_ingotCopper"), 2, 6, 7);
+            OceanLoot.add(table, GameRegistry.findItem("minefantasy2", "MF_Com_ingotTin"), 1, 3, 3);
+        }
+        OceanLoot.add(OceanLoot.BURIED, GameRegistry.findItem("minefantasy2", "MF_Com_ingotBronze"), 1, 3, 4);
         for (Ore ore : ORES) {
             ore.source = GameRegistry.findBlock("minefantasy2", ore.name);
             if (ore.source == null && !"oreDeralium".equals(ore.name))
                 LOG.warn("MF2 block {} was not found; its deep ore generation is disabled", ore.name);
         }
+    }
+
+    public static Block deepOre(String name) {
+        if (present) for (int i=0; i<ORES.length; i++) {
+            Ore ore=ORES[i];
+            if (ore.name.equals(name) && ore.source!=null && DeepOreConfig.enabled(DeepOreConfig.MF2[i]))
+                return ore.deep;
+        }
+        return null;
     }
 
     static Block sourceOre(String name) {

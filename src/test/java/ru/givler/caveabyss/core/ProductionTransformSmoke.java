@@ -141,7 +141,6 @@ public final class ProductionTransformSmoke {
     private static void checkMods(File directory) throws Exception {
         checkMod(new File(directory, "BiomesOPlenty-1.7.10-2.1.0.2308-universal.jar"), new BopPlantSupportTransformer(),
                 "biomesoplenty.common.blocks.BlockBOPMushroom", "biomesoplenty.common.blocks.BlockMoss", "biomesoplenty.common.blocks.BlockBOPFlower2");
-        checkMod(new File(directory, "RTG-1.7.10-1.1.1.7.jar"), new RtgChunkGeneratorTransformer(), "rtg.world.gen.ChunkProviderRTG");
         File neodymium = new File(directory, "neodymium-mc1.7.10-0.4.3-unofficial.jar");
         if (neodymium.isFile()) {
             checkMod(neodymium, new NeodymiumHeightTransformer(), "makamys.neodymium.renderer.NeoChunk", "makamys.neodymium.renderer.NeoRenderer", "makamys.neodymium.renderer.ChunkMesh");

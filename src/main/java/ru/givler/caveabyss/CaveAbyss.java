@@ -16,9 +16,10 @@ import ru.givler.caveabyss.integration.bop.BopIntegration;
 import ru.givler.caveabyss.integration.mf2.Mf2Integration;
 import ru.givler.caveabyss.config.DeepOreConfig;
 import ru.givler.caveabyss.integration.mbo.MboIntegration;
+import ru.givler.caveabyss.integration.rtg.RtgIntegration;
 
 @Mod(modid= CaveAbyss.ID, name= CaveAbyss.NAME, version= CaveAbyss.VERSION,
-        dependencies="after:minefantasy2;after:mbo;after:Thaumcraft")
+        dependencies="after:minefantasy2;after:mbo;after:Thaumcraft;after:RTG")
 public class CaveAbyss {
 	public static final String ID = "caveabyss";
 	public static final String NAME = "CaveAbyss";
@@ -37,6 +38,7 @@ public class CaveAbyss {
 		DeepOreConfig.load(new java.io.File(event.getModConfigurationDirectory(), "caveabyss-ores.cfg"));
 		CaveBlocks.register();
 		RawMetalDrops.registerItems();
+		cpw.mods.fml.common.registry.GameRegistry.registerItem(ru.givler.caveabyss.item.ItemTreasureMap.INSTANCE, "buried_treasure_map");
 		net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new RawMetalDrops());
 		ThaumcraftIntegration.preInit();
 		BopIntegration.preInit();
@@ -68,9 +70,11 @@ public class CaveAbyss {
 		BopIntegration.postInit();
 		Mf2Integration.postInit();
 		MboIntegration.postInit();
+		RtgIntegration.postInit();
 		RawMetalDrops.postInit();
 		if (cpw.mods.fml.common.Loader.isModLoaded("minefantasy2"))
 			ru.givler.caveabyss.integration.mf2.Mf2Compatibility.register();
+		ru.givler.caveabyss.world.OceanGeneration.register();
 		proxy.postInit(event);
 	}
 

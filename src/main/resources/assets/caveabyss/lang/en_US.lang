@@ -85,3 +85,9 @@ tile.ice_crystal.name=Ice Crystal
 tile.packed_ice_bricks.name=Packed Ice Bricks
 tile.chiseled_packed_ice.name=Chiseled Packed Ice
 tile.snow_bricks.name=Snow Bricks
+
+item.abyssal_pearl.name=Abyssal Pearl
+item.abyssal_pearl.desc=Right-click underwater to surge upward. Cooldown: %s s
+tile.pearl_vein.name=Abyssal Pearl Vein
+
+item.caveabyss.buried_treasure_map.name=Buried Treasure Map

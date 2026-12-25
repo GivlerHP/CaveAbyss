@@ -172,6 +172,16 @@ public final class CorePatchSmoke {
             ClassNode node = new ClassNode();
             new ClassReader(patched).accept(node, 0);
             assertNegativeBoundary(node, "(III)Lnet/minecraft/tileentity/TileEntity;");
+            assertHook(node, "(Lnet/minecraft/world/EnumSkyBlock;III)I", "getSkyBrightness");
+            ClassNode server = new ClassNode();
+            new ClassReader(original).accept(server, 0);
+            if (!server.methods.removeIf(m -> m.name.equals("getSkyBlockTypeBrightness") || m.name.equals("func_72925_a")))
+                throw new AssertionError("Missing client-only World method in test fixture");
+            org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
+            server.accept(writer);
+            ClassNode transformed = new ClassNode();
+            new ClassReader(transformer.transform(name, name, writer.toByteArray())).accept(transformed, 0);
+            assertHook(transformed, "(Lnet/minecraft/world/EnumSkyBlock;III)I", "getSavedLight");
         }
         if (name.equals("net.minecraft.world.WorldServer")) {
             ClassNode node = new ClassNode();
@@ -265,6 +275,6 @@ public final class CorePatchSmoke {
                 }
             }
         }
-        throw new AssertionError("Missing Chunk light hook: " + hook);
+        throw new AssertionError("Missing light hook in " + node.name + ": " + hook);
     }
 }

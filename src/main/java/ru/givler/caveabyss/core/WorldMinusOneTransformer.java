@@ -62,8 +62,8 @@ public final class WorldMinusOneTransformer implements IClassTransformer, Opcode
                 injectLight(method, "getSavedLight", "(Lnet/minecraft/world/World;Lnet/minecraft/world/EnumSkyBlock;III)I", IRETURN, 3, 4);
                 patched++;
             } else if (desc.equals("(Lnet/minecraft/world/EnumSkyBlock;III)I") && (mappedName.equals("getSkyBlockTypeBrightness") || mappedName.equals("func_72925_a"))) {
+                // Forge strips this @SideOnly(CLIENT) method on dedicated servers.
                 injectLight(method, "getSkyBrightness", "(Lnet/minecraft/world/World;Lnet/minecraft/world/EnumSkyBlock;III)I", IRETURN, 3, 4);
-                patched++;
             } else if (desc.equals("(Lnet/minecraft/world/EnumSkyBlock;IIII)V") && (mappedName.equals("setLightValue") || mappedName.equals("func_72915_b"))) {
                 injectLight(method, "setLight", "(Lnet/minecraft/world/World;Lnet/minecraft/world/EnumSkyBlock;IIII)V", RETURN, 3, 5);
                 patched++;
@@ -76,7 +76,7 @@ public final class WorldMinusOneTransformer implements IClassTransformer, Opcode
                 patched++;
             }
         }
-        if (patched != 12) throw new IllegalStateException("CaveAbyss expected 12 World methods; found " + patched);
+        if (patched != 11) throw new IllegalStateException("CaveAbyss expected 11 common World methods; found " + patched);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();

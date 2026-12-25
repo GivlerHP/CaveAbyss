@@ -21,7 +21,13 @@ public final class OceanCaves {
     }
 
     public static void generate(World world, long seed, int chunkX, int chunkZ,
-                                int[] terrain, Block[] upper) {
+                                int[] terrain, Block[] upper, int[] newChunkTerrain) {
+        generateWithTrenches(world, seed, chunkX, chunkZ, terrain, upper, newChunkTerrain);
+    }
+
+    static boolean[] generateWithTrenches(World world, long seed, int chunkX, int chunkZ,
+                                          int[] terrain, Block[] upper, int[] newChunkTerrain) {
+        boolean[] reserved = null;
         int stone = Block.getIdFromBlock(Blocks.stone);
         int deep = Block.getIdFromBlock(CaveBlocks.deepslate);
         int water = Block.getIdFromBlock(Blocks.water);
@@ -32,22 +38,33 @@ public final class OceanCaves {
         int crystal = CaveBlocks.aquamarineBuds[3] == null ? 0
                 : Block.getIdFromBlock(CaveBlocks.aquamarineBuds[3]);
         double[] share = oceanShare(world, chunkX, chunkZ);
+        double[] basin = newChunkTerrain == null ? null : OceanFloor.deepShare(world, chunkX, chunkZ, share);
+        MagmaTrenches.Plan plan = basin == null ? null : MagmaTrenches.plan(world, seed, chunkX, chunkZ, basin);
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             int wx = (chunkX << 4) + x, wz = (chunkZ << 4) + z;
             double ocean = share[(z << 4) | x];
             if (ocean <= 0) continue;
+            double sampleX = wx, sampleZ = wz;
+            if (plan != null && !plan.crater()) {
+                int col = (z << 4) | x;
+                double weight = Math.max(0, Math.min(1, (basin[col] - .55) / .25));
+                double shift = plan.displacement(wx, wz) * fade(weight);
+                sampleX += plan.axis.sin * shift;
+                sampleZ -= plan.axis.cos * shift;
+            }
             // Loose flooding of ordinary caves only well inside the ocean; near the coast
             // chambers narrow instead of ending in a wall on the biome border.
             boolean wet = flooded(seed, wx, wz) && ocean > 0.6;
             for (int y = -51; y <= 20; y++) {
-                if (y >= 0 && (upper == null || !wet)) break;
+                // New surface chunks only connect through deliberate small rifts.
+                if (y >= 0 && (newChunkTerrain != null || upper == null || !wet)) break;
                 int upperIndex = ((x * 16 + z) << 8) | y;
                 if (y >= 0 && upper[upperIndex] != Blocks.stone) continue;
                 if (y == 0 && terrain[index(x, -1, z)] != water) continue;
                 if (y > 0 && upper[upperIndex - 1] != Blocks.water) continue;
                 int i = y < 0 ? index(x, y, z) : -1;
-                double broad = noise(seed, wx / 23.0, y / 16.0, wz / 23.0);
-                double detail = noise(seed ^ 0xA510C41L, wx / 9.0, y / 8.0, wz / 9.0);
+                double broad = noise(seed, sampleX / 23.0, y / 16.0, sampleZ / 23.0);
+                double detail = noise(seed ^ 0xA510C41L, sampleX / 9.0, y / 8.0, sampleZ / 9.0);
                 double threshold = chamberThreshold(y) + (1 - ocean) * 0.35;
                 if ((y >= 0 || terrain[i] == stone || terrain[i] == deep)
                         && (y == 0 || broad * 0.72 + detail * 0.28 > threshold)) {
@@ -57,14 +74,21 @@ public final class OceanCaves {
                 if (y < 0 && terrain[i] == 0 && wet) terrain[i] = water;
             }
         }
+        if (newChunkTerrain != null) {
+            OceanFloor.shape(world, seed, chunkX, chunkZ, newChunkTerrain, share, basin);
+            reserved = MagmaTrenches.carve(world, seed, chunkX, chunkZ, terrain,
+                    newChunkTerrain, share, basin, plan);
+            OceanRifts.carve(world, seed, chunkX, chunkZ, terrain, newChunkTerrain, share, reserved);
+        }
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             int wx = (chunkX << 4) + x, wz = (chunkZ << 4) + z;
+            if (plan != null && plan.crater() && reserved[(z << 4) | x]) continue;
             if (!DeepWorldGenerator.isOcean(world.getBiomeGenForCoords(wx, wz))) continue;
             for (int y = -50; y <= -9; y++) {
                 int i = index(x, y, z);
                 if (terrain[i] != deep || terrain[i + 256] != water) continue;
                 long h = hash(seed ^ 0x0CEA6L, wx, y, wz);
-                if (magmaPatch(seed, wx, y, wz)) {
+                if ((reserved == null || !reserved[(z << 4) | x]) && magmaPatch(seed, wx, y, wz)) {
                     terrain[i] = magma;
                 } else if (h % 13 == 0) {
                     int above = i + 256;
@@ -94,6 +118,11 @@ public final class OceanCaves {
                     if (terrain[i] != water) continue;
                     int wx = (chunkX << 4) + x, wz = (chunkZ << 4) + z;
                     if (hash(seed ^ 0xAC4A1L, wx, y, wz) % 503 != 0) continue;
+                    int col = (z << 4) | x;
+                    if (reserved != null && reserved[col]) continue;
+                    // Only grow aquamarine under a stone ceiling. An open shaft,
+                    // including a small rift leading into a cave, is not a cave wall.
+                    if (!hasRoof(terrain, i, stone, deep)) continue;
                     for (int side = 0; side < 6; side++) {
                         int sx = x - dx[side], sy = y - dy[side], sz = z - dz[side];
                         if (sx < 0 || sx >= 16 || sz < 0 || sz >= 16) continue;
@@ -104,6 +133,15 @@ public final class OceanCaves {
                     }
                 }
         }
+        return reserved;
+    }
+
+    static boolean hasRoof(int[] terrain, int i, int stone, int deep) {
+        for (int above = i + 256; above < terrain.length; above += 256) {
+            int id = terrain[above] & 65535;
+            if (id == stone || id == deep) return true;
+        }
+        return false;
     }
 
     public static boolean flooded(long seed, int x, int z) {
@@ -219,18 +257,22 @@ public final class OceanCaves {
         return ((y + 64) << 8) | (z << 4) | x;
     }
 
-    private static double noise(long seed, double x, double y, double z) {
+    static double noise(long seed, double x, double y, double z) {
         int ix = (int)Math.floor(x), iy = (int)Math.floor(y), iz = (int)Math.floor(z);
         double fx = fade(x - ix), fy = fade(y - iy), fz = fade(z - iz), result = 0;
         for (int dx = 0; dx <= 1; dx++) for (int dy = 0; dy <= 1; dy++)
             for (int dz = 0; dz <= 1; dz++)
                 result += (dx == 0 ? 1 - fx : fx) * (dy == 0 ? 1 - fy : fy)
                         * (dz == 0 ? 1 - fz : fz)
-                        * ((hash(seed, ix + dx, iy + dy, iz + dz) >>> 10) * 0x1.0p-53);
+                        * blockSample(seed, ix + dx, iy + dy, iz + dz);
         return result;
     }
 
     private static double fade(double value) { return value * value * (3 - 2 * value); }
+
+    static double blockSample(long seed, int x, int y, int z) {
+        return (hash(seed, x, y, z) >>> 10) * 0x1.0p-53;
+    }
 
     private static long hash(long seed, int x, int y, int z) {
         long h = seed ^ (x * 0x632BE59BD9B4E019L) ^ (y * 0x9E3779B97F4A7C15L)
