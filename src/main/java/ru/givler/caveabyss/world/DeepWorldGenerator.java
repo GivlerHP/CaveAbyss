@@ -153,7 +153,6 @@ public final class DeepWorldGenerator {
                 chunk.generateSkylightMap();
             }
             MinusOneLayer.fillGeneratedChunk(chunk, terrain);
-            MinusOneLayer.activateGeneratedLiquids(chunk);
         }
     }
 

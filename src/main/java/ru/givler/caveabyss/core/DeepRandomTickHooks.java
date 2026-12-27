@@ -35,6 +35,7 @@ public final class DeepRandomTickHooks {
 
     public static int tickNegativeSections(WorldServer world, Chunk chunk, int lcg) {
         if (world.provider.dimensionId != 0) return lcg;
+        MinusOneLayer.activateGeneratedLiquids(chunk);
         int baseX = chunk.xPosition << 4;
         int baseZ = chunk.zPosition << 4;
         for (int section = 0; section < 4; section++) {

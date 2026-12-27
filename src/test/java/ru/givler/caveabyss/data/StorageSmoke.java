@@ -21,6 +21,11 @@ public final class StorageSmoke {
     private StorageSmoke() { }
 
     public static void check() throws Exception {
+        MinusOneLayer.LiquidBudget budget = new MinusOneLayer.LiquidBudget();
+        for (int i = 0; i < 12; i++) if (!budget.admit(0)) throw new AssertionError("early liquid cap");
+        if (budget.admit(0) || !budget.admit(1)) throw new AssertionError("liquid count cap");
+        budget.charge(3_000_000L);
+        if (budget.admit(1) || !budget.admit(2)) throw new AssertionError("liquid time cap");
         Class<?> layerType = Class.forName("ru.givler.caveabyss.data.MinusOneLayer$Layer");
         Constructor<?> constructor = layerType.getDeclaredConstructor();
         constructor.setAccessible(true);

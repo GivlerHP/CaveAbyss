@@ -15,18 +15,19 @@ final class SourceWaterView implements IBlockAccess {
 
     SourceWaterView(IBlockAccess world) { this.world = world; }
 
-    private boolean plant(int x, int y, int z) {
+    private boolean water(int x, int y, int z) {
         Block block = world.getBlock(x, y, z);
         return block == CaveBlocks.seagrass || block == CaveBlocks.tallSeagrass
-                || block == CaveBlocks.kelp || block instanceof BlockAmethystBud
-                && ((BlockAmethystBud) block).isAquamarine();
+                || block == CaveBlocks.kelp || (block instanceof BlockAmethystBud
+                && ((BlockAmethystBud) block).isAquamarine())
+                || ru.givler.caveabyss.integration.mbo.OceanContent.waterAt(world,x,y,z);
     }
 
     @Override public Block getBlock(int x, int y, int z) {
-        return plant(x, y, z) ? Blocks.water : world.getBlock(x, y, z);
+        return water(x, y, z) ? Blocks.water : world.getBlock(x, y, z);
     }
     @Override public int getBlockMetadata(int x, int y, int z) {
-        return plant(x, y, z) ? 0 : world.getBlockMetadata(x, y, z);
+        return water(x, y, z) ? 0 : world.getBlockMetadata(x, y, z);
     }
     @Override public TileEntity getTileEntity(int x, int y, int z) {
         return world.getTileEntity(x, y, z);

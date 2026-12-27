@@ -85,6 +85,15 @@ public final class DeepWorldGeneratorSmoke {
         if (terrain[((-35 + 64) << 8) | (8 << 4) | 8] != water)
             throw new AssertionError("Wide vanilla cavity must also fill with water");
 
+        Arrays.fill(terrain, rock);
+        int column = (8 << 4) | 8;
+        terrain[(13 << 8) | column] = water;
+        for (int y = -52; y >= -63; y--) terrain[((y + 64) << 8) | column] = 0;
+        OceanCaves.fillTerrain(12345L, 0, 0, terrain, ocean, water, rock);
+        for (int y = -52; y >= -63; y--)
+            if (terrain[((y + 64) << 8) | column] != water) throw new AssertionError("Dry shaft at "+y);
+        if (terrain[column] != rock) throw new AssertionError("Bedrock replaced");
+
         boolean dry = false;
         for (long seed = 0; seed < 100 && !dry; seed++) {
             Arrays.fill(terrain, rock);

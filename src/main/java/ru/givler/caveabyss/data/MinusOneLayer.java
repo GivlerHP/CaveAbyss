@@ -29,6 +29,27 @@ public final class MinusOneLayer {
     // Weak identity keys isolate the same coordinates across worlds and reloads.
     // Reads do not take a global monitor. Layer values must never retain their chunk.
     private static final ConcurrentMap<Chunk, Layer> LAYERS = new MapMaker().weakKeys().makeMap();
+    private static final ConcurrentMap<WorldServer, LiquidBudget> LIQUID_BUDGETS = new MapMaker().weakKeys().makeMap();
+
+    // Server thread only. Charge the actual scan, excluding time spent by other
+    // mods between chunks. Always allow the first eligible chunk of a tick.
+    static final class LiquidBudget {
+        private long tick, spent;
+        private int scans;
+
+        boolean admit(long now) {
+            if (tick != now) {
+                tick = now;
+                spent = 0;
+                scans = 0;
+            }
+            if (scans >= 12 || spent >= 3_000_000L) return false;
+            scans++;
+            return true;
+        }
+
+        void charge(long nanos) { spent += nanos; }
+    }
 
     public MinusOneLayer() { }
 
@@ -168,33 +189,64 @@ public final class MinusOneLayer {
         Layer layer = layer(chunk);
         for (int i = 0; i < SIZE; i++)
             if (state(layer, i) == 0 && states[i] != 0) setState(layer, i, states[i]);
+        layer.liquidsPending = true;
         Arrays.fill(layer.randomTickSections, (byte)0);
         chunk.setChunkModified();
     }
 
-    /** Terrain is written without callbacks, so exposed source liquids need their first scheduled tick. */
+    /** Raw terrain bypasses onBlockAdded. Wait for an active chunk and its flow-search halo
+     * before waking liquids, so callbacks cannot generate neighbouring chunks recursively. */
     public static void activateGeneratedLiquids(Chunk chunk) {
-        if (!(chunk.worldObj instanceof WorldServer) || chunk.worldObj.provider.dimensionId != 0) return;
         Layer layer = LAYERS.get(chunk);
-        if (layer == null || layer.ids == null) return;
+        if (layer == null || !layer.liquidsPending || !(chunk.worldObj instanceof WorldServer)) return;
         WorldServer world = (WorldServer)chunk.worldObj;
-        int water = Block.getIdFromBlock(Blocks.water);
-        int lava = Block.getIdFromBlock(Blocks.lava);
         int baseX = chunk.xPosition << 4, baseZ = chunk.zPosition << 4;
-        for (int y = MIN_Y; y < 0; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            int index = index(x, y, z);
-            int id = state(layer, index) & 65535;
-            if (id != water && id != lava) continue;
-            boolean exposed = y == -1 && chunk.getBlock(x, 0, z) == Blocks.air
-                    || y < -1 && (state(layer, index + 256) & 65535) == 0
-                    || y > MIN_Y && (state(layer, index - 256) & 65535) == 0
-                    || x > 0 && (state(layer, index - 1) & 65535) == 0
-                    || x < 15 && (state(layer, index + 1) & 65535) == 0
-                    || z > 0 && (state(layer, index - 16) & 65535) == 0
-                    || z < 15 && (state(layer, index + 16) & 65535) == 0;
-            if (!exposed) continue;
-            Block source = id == water ? Blocks.water : Blocks.lava;
-            world.func_147446_b(baseX + x, y, baseZ + z, source, source.tickRate(world), 0);
+        if (!world.checkChunksExist(baseX - 5, 0, baseZ - 5, baseX + 20, 0, baseZ + 20)) return;
+        // Rejected chunks retain liquidsPending and are retried in the active
+        // chunk loop. No queue retains chunks or loads their neighbours.
+        LiquidBudget budget = LIQUID_BUDGETS.computeIfAbsent(world, ignored -> new LiquidBudget());
+        if (!budget.admit(world.getTotalWorldTime())) return;
+        long started = System.nanoTime();
+        layer.liquidsPending = false;
+        try {
+            scanLiquids(chunk, layer, world, baseX, baseZ);
+        } finally {
+            budget.charge(System.nanoTime() - started);
+        }
+    }
+
+    private static void scanLiquids(Chunk chunk, Layer layer, WorldServer world, int baseX, int baseZ) {
+        // Cave decoration also writes directly into ordinary sections below sea level.
+        for (int y = MIN_Y; y < 64; y++) {
+            if (y >= 0 && chunk.getBlockStorageArray()[y >> 4] == null) continue;
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                Block block = y < 0 ? Block.getBlockById(state(layer, index(x, y, z)) & 65535)
+                        : chunk.getBlock(x, y, z);
+                if (!(block instanceof net.minecraft.block.BlockLiquid)
+                        && !(block instanceof net.minecraftforge.fluids.IFluidBlock)) continue;
+                // Check the local storage directly for submerged sources. Only cross
+                // the world boundary for neighbours outside this chunk.
+                if ((y > MIN_Y && air(chunk, layer, x, y - 1, z))
+                        || air(chunk, layer, x - 1, y, z) || air(chunk, layer, x + 1, y, z)
+                        || air(chunk, layer, x, y, z - 1) || air(chunk, layer, x, y, z + 1))
+                    wakeLiquid(world, baseX + x, y, baseZ + z, block);
+            }
+        }
+    }
+
+    private static boolean air(Chunk chunk, Layer layer, int x, int y, int z) {
+        if (x < 0 || x > 15 || z < 0 || z > 15)
+            return chunk.worldObj.isAirBlock((chunk.xPosition << 4) + x, y, (chunk.zPosition << 4) + z);
+        return y < 0 ? state(layer, index(x, y, z)) == 0 : chunk.getBlock(x, y, z) == Blocks.air;
+    }
+
+    private static void wakeLiquid(WorldServer world, int x, int y, int z, Block block) {
+        if (block == Blocks.water || block == Blocks.lava) {
+            // A tick on BlockStaticLiquid never starts flow. Vanilla's neighbour callback
+            // preserves the level, checks lava mixing and schedules the dynamic block.
+            block.onNeighborBlockChange(world, x, y, z, Blocks.air);
+        } else {
+            world.scheduleBlockUpdate(x, y, z, block, block.tickRate(world));
         }
     }
 
@@ -217,7 +269,7 @@ public final class MinusOneLayer {
                 throw failure;
             }
         }
-        activateGeneratedLiquids(event.getChunk());
+        if (data != null && !chunk.worldObj.isRemote) data.liquidsPending = true;
         reactLoadedLava(event.getChunk());
     }
 
@@ -493,6 +545,7 @@ public final class MinusOneLayer {
 
     private static final class Layer {
         private boolean migrationRelightPending;
+        private boolean liquidsPending;
         private volatile int receivedSections;
         private final byte[] nonEmptySections = new byte[4];
         private byte[] ids;

@@ -176,6 +176,11 @@ public final class DripstoneSmoke {
         Map<String, Block> blocks;
         Map<String, Integer> metadata;
         List<Entity> falling;
+        @Override public boolean checkChunksExist(int x,int y,int z,int xx,int yy,int zz) { return true; }
+        @Override public int getHeightValue(int x,int z) { return 63; }
+        @Override public net.minecraft.world.biome.BiomeGenBase getBiomeGenForCoords(int x,int z) {
+            return net.minecraft.world.biome.BiomeGenBase.ocean;
+        }
         String lastParticle;
         double lastParticleY;
         @Override public void spawnParticle(String name, double x, double y, double z, double vx, double vy, double vz) {

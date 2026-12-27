@@ -19,13 +19,26 @@ import ru.givler.caveabyss.world.OceanLoot;
 public final class OceanContent {
     private static final List<Block> PLANTS = new ArrayList<Block>();
     private static final List<Block> FANS = new ArrayList<Block>();
-    private static Block coral, pickle, blueIce, prismarine, lantern, sand, gravel;
+    private static Block coral, oyster, pickle, blueIce, prismarine, lantern, sand, gravel;
     private static Method waterlogging;
 
     private OceanContent() {}
 
+    // Query the original render view before SourceWaterView wraps it. Angelica uses
+    // a detached chunk snapshot, so looking up the live world here would be wrong.
+    public static boolean waterAt(net.minecraft.world.IBlockAccess view,int x,int y,int z) {
+        return waterlogging!=null && WaterView.contains(view,x,y,z);
+    }
+
+    private static final class WaterView {
+        static boolean contains(net.minecraft.world.IBlockAccess view,int x,int y,int z) {
+            return ru.givler.mbo.core.WaterloggingRenderHooks.isWaterlogged(view,x,y,z);
+        }
+    }
+
     static void postInit() {
         coral = block("CoralBlock");
+        oyster = block("oyster");
         pickle = block("sea_pickle");
         blueIce = block("blue_ice");
         prismarine = block("BlockPrismarine");
@@ -60,6 +73,7 @@ public final class OceanContent {
         return b == Blocks.air ? null : b;
     }
 
+    public static Block oyster() { return waterlogging == null ? null : oyster; }
     public static Block coral() { return coral; }
     public static Block blueIce() { return blueIce; }
     public static Block prismarine() { return prismarine; }

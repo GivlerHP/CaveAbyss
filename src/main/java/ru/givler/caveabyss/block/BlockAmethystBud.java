@@ -130,7 +130,7 @@ public class BlockAmethystBud extends BlockBase {
 
     @Override
     public int quantityDropped(int metadata, int fortune, Random random) {
-        return stage == 3 ? 2 : 0;
+        return stage != 3 ? 0 : aquamarine ? 1 : 2;
     }
 
     @Override
@@ -145,7 +145,7 @@ public class BlockAmethystBud extends BlockBase {
         if (stage == 3 && tool != null && tool.getItem().getHarvestLevel(tool, "pickaxe") >= 0) {
             int fortune = net.minecraft.enchantment.EnchantmentHelper.getEnchantmentLevel(
                     net.minecraft.enchantment.Enchantment.fortune.effectId, tool);
-            int count = 4 + (fortune > 0 ? randomFortune(world.rand, fortune) : 0);
+            int count = aquamarine ? 1 : 4 + (fortune > 0 ? randomFortune(world.rand, fortune) : 0);
             Item drop = shard();
             if (drop != null) spawnDrop(world, x, y, z, new ItemStack(drop, count));
         } else {

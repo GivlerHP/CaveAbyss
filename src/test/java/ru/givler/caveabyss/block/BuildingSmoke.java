@@ -44,6 +44,139 @@ public final class BuildingSmoke {
         throw new AssertionError(block.getUnlocalizedName());
     }
 
+    private static final class LiquidWorld extends net.minecraft.world.WorldServer {
+        LiquidWorld() { super(null,null,"flow",0,null,null); }
+        @Override public long getTotalWorldTime() { return 0L; }
+        @Override public void playSoundEffect(double x,double y,double z,String sound,float volume,float pitch) {}
+        @Override public void spawnParticle(String type,double x,double y,double z,double vx,double vy,double vz) {}
+        boolean ready;
+        net.minecraft.world.chunk.Chunk chunk;
+        int ticks;
+        public boolean checkChunksExist(int a,int b,int c,int d,int e,int f) { return ready; }
+        public Block getBlock(int x,int y,int z) {
+            if (x==16 && z==3 && y==-53) return net.minecraft.init.Blocks.air;
+            if (x<0 || x>15 || z<0 || z>15) return net.minecraft.init.Blocks.stone;
+            return ru.givler.caveabyss.data.MinusOneLayer.getBlock(chunk,x,y,z);
+        }
+        public boolean isAirBlock(int x,int y,int z) { return getBlock(x,y,z)==net.minecraft.init.Blocks.air; }
+        public int getBlockMetadata(int x,int y,int z) { return 0; }
+        public boolean setBlock(int x,int y,int z,Block b,int meta,int flags) {
+            return ru.givler.caveabyss.data.MinusOneLayer.setBlock(chunk,x,y,z,b,meta,flags);
+        }
+        public void scheduleBlockUpdate(int x,int y,int z,Block b,int delay) {
+            if (b!=net.minecraft.init.Blocks.flowing_water && b!=net.minecraft.init.Blocks.flowing_lava)
+                throw new AssertionError("Static fluid tick");
+            ticks++;
+        }
+    }
+
+    private static void checkLiquids(Unsafe unsafe) throws Exception {
+        LiquidWorld w=(LiquidWorld)unsafe.allocateInstance(LiquidWorld.class);
+        field(net.minecraft.world.World.class,"provider").set(w,new net.minecraft.world.WorldProviderSurface());
+        field(net.minecraft.world.World.class,"playerEntities").set(w,new java.util.ArrayList<>());
+        field(net.minecraft.world.World.class,"rand").set(w,new Random(42));
+        w.chunk=new net.minecraft.world.chunk.Chunk(w,0,0);
+        int[] data=new int[16384];
+        java.util.Arrays.fill(data,Block.getIdFromBlock(net.minecraft.init.Blocks.stone));
+        int row=(11<<8)|(3<<4);
+        int water=Block.getIdFromBlock(net.minecraft.init.Blocks.water);
+        data[row+2]=data[row+10]=data[row+15]=water;
+        data[row+6]=Block.getIdFromBlock(net.minecraft.init.Blocks.lava);
+        data[row+2-256]=data[row+6-256]=data[row+10+256]=0;
+        ru.givler.caveabyss.data.MinusOneLayer.fillGeneratedChunk(w.chunk,data);
+        ru.givler.caveabyss.data.MinusOneLayer.activateGeneratedLiquids(w.chunk);
+        if (w.ticks!=0) throw new AssertionError("Unloaded neighbours");
+        w.ready=true;
+        ru.givler.caveabyss.data.MinusOneLayer.activateGeneratedLiquids(w.chunk);
+        ru.givler.caveabyss.data.MinusOneLayer.activateGeneratedLiquids(w.chunk);
+        if (w.ticks!=3 || w.getBlock(2,-53,3)!=net.minecraft.init.Blocks.flowing_water
+                || w.getBlock(6,-53,3)!=net.minecraft.init.Blocks.flowing_lava
+                || w.getBlock(15,-53,3)!=net.minecraft.init.Blocks.flowing_water
+                || w.getBlock(10,-53,3)!=net.minecraft.init.Blocks.water)
+            throw new AssertionError("Exposed liquid ticks "+w.ticks);
+        for (int x:new int[]{2,6}) {
+            Block flowing=w.getBlock(x,-53,3);
+            flowing.updateTick(w,x,-53,3,new Random(1));
+            if (w.getBlock(x,-54,3)!=flowing) throw new AssertionError("Liquid did not spread: "+x);
+        }
+        BlockAmethystBud cluster=new BlockAmethystBud("test_cluster",3,true);
+        for (int fortune=0;fortune<=5;fortune++)
+            if (cluster.quantityDropped(1,fortune,new Random())!=1) throw new AssertionError("Aquamarine yield");
+        System.out.println("Deep water, lava, chunk seam, stable basin and aquamarine OK");
+    }
+
+    private static void checkOysters(Unsafe unsafe) throws Exception {
+        DripstoneSmoke.TestWorld w = (DripstoneSmoke.TestWorld) unsafe.allocateInstance(DripstoneSmoke.TestWorld.class);
+        w.blocks = new HashMap<>();
+        w.metadata = new HashMap<>();
+        Block oyster = new ru.givler.mbo.block.model.BlockOyster(false);
+        Block shell = new ru.givler.mbo.block.model.BlockOyster(true);
+        Class<?> access=net.minecraft.world.IBlockAccess.class;
+        Object snapshot=java.lang.reflect.Proxy.newProxyInstance(access.getClassLoader(),
+                new Class<?>[]{access,ru.givler.mbo.core.WaterloggingRenderHooks.ClientView.class},
+                (proxy,method,args) -> {
+                    switch (method.getName()) {
+                        case "getBlock": return shell;
+                        case "getBlockMetadata": return 8;
+                        case "mbo$isWaterlogged": return (int)args[0]==1;
+                        default: throw new AssertionError(method);
+                    }
+                });
+        java.lang.reflect.Constructor<?> ctor=Class.forName("ru.givler.caveabyss.client.SourceWaterView")
+                .getDeclaredConstructor(access);
+        ctor.setAccessible(true);
+        net.minecraft.world.IBlockAccess view=(net.minecraft.world.IBlockAccess)ctor.newInstance(snapshot);
+        java.lang.reflect.Field hook=field(ru.givler.caveabyss.integration.mbo.OceanContent.class,"waterlogging");
+        if (view.getBlock(1,53,0)!=shell) throw new AssertionError("Inactive water integration");
+        try {
+            hook.set(null,ru.givler.mbo.api.world.Waterlogging.class.getMethod("setWaterlogged",
+                    net.minecraft.world.World.class,int.class,int.class,int.class,boolean.class));
+            if (view.getBlock(1,53,0)!=net.minecraft.init.Blocks.water || view.getBlockMetadata(1,53,0)!=0
+                    || view.getBlock(2,53,0)!=shell || view.getBlockMetadata(2,53,0)!=8)
+                throw new AssertionError("Wet and dry shell boundaries");
+        } finally { hook.set(null,null); }
+        if (ru.givler.caveabyss.integration.mbo.OceanContent.oyster()!=null)
+            throw new AssertionError("Missing MBO must disable oyster beds");
+        for (int x=-3;x<=3;x++) for (int z=-3;z<=3;z++) {
+            w.setBlock(x,52,z,net.minecraft.init.Blocks.stone,0,2);
+            for (int y=53;y<=62;y++) w.setBlock(x,y,z,net.minecraft.init.Blocks.water,0,2);
+        }
+        java.lang.reflect.Method spawn = ru.givler.caveabyss.world.OceanGeneration.class.getDeclaredMethod(
+                "oysters", net.minecraft.world.World.class, Block.class, Random.class, long.class, int.class, int.class);
+        spawn.setAccessible(true);
+        spawn.invoke(null,w,oyster,new Random(42),1L,0,0);
+        int count = java.util.Collections.frequency(w.blocks.values(),oyster);
+        if (count<3 || count>8) throw new AssertionError("Oyster bed size "+count);
+        net.minecraft.entity.monster.EntityZombie placer=(net.minecraft.entity.monster.EntityZombie)
+                unsafe.allocateInstance(net.minecraft.entity.monster.EntityZombie.class);
+        for (int meta=0;meta<4;meta++) {
+            placer.rotationYaw=meta*90;
+            for (Block block:new Block[]{oyster,shell}) {
+                w.put(53,block,0);
+                block.onBlockPlacedBy(w,0,53,0,placer,null);
+                if (w.getBlockMetadata(0,53,0)!=((meta+2)&3)) throw new AssertionError("Oyster faces away");
+            }
+            if (oyster.quantityDropped(meta,3,new Random())!=0 || shell.quantityDropped(meta|8,3,new Random())!=1
+                    || shell.damageDropped(meta|8)!=0) throw new AssertionError("Oyster shell drops");
+        }
+        ItemStack shears = new ItemStack(net.minecraft.init.Items.shears);
+        if (!ru.givler.mbo.integration.minefantasy2.MineFantasyTools.canOpenOyster(shears))
+            throw new AssertionError("Standalone oyster tool");
+        Map<String,ModContainer> mods=(Map<String,ModContainer>)field(Loader.class,"namedMods").get(Loader.instance());
+        mods.put("minefantasy2",mod("minefantasy2"));
+        try {
+            Item knife=(Item)unsafe.allocateInstance(minefantasy.mf2.item.tool.crafting.ItemKnifeMF.class);
+            unsafe.putObject(knife,unsafe.objectFieldOffset(field(Item.class,"delegate")),
+                    new cpw.mods.fml.common.registry.RegistryDelegate.Delegate<Item>(knife,Item.class));
+            if (ru.givler.mbo.integration.minefantasy2.MineFantasyTools.canOpenOyster(shears)
+                    || !ru.givler.mbo.integration.minefantasy2.MineFantasyTools.canOpenOyster(new ItemStack(knife)))
+                throw new AssertionError("MF2 oyster tool");
+        } finally {
+            mods.remove("minefantasy2");
+        }
+        System.out.println("Oysters: generation, facing, decorative drops and MF2 tools passed");
+    }
+
     private static void checkNaturalBlocks(Unsafe unsafe) throws Exception {
         if (GameRegistry.findBlock("caveabyss", "dry_grass") != CaveBlocks.dryGrass
                 || GameRegistry.findBlock("caveabyss", "ice_crystal") != CaveBlocks.iceCrystal
@@ -187,7 +320,10 @@ public final class BuildingSmoke {
         mods.put("caveabyss", mod("caveabyss"));
         active.set(controller, mods.get("caveabyss"));
         CaveBlocks.register();
+        BrittleIceSmoke.run(unsafe);
         checkNaturalBlocks(unsafe);
+        checkLiquids(unsafe);
+        checkOysters(unsafe);
         checkCalciteAndDeepslate();
         checkTab(false);
         mods.put("mbo", mod("mbo"));

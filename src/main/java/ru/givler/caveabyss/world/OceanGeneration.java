@@ -108,6 +108,27 @@ public final class OceanGeneration implements IWorldGenerator {
                 } else w.setBlock(px,py,pz,CaveBlocks.seagrass,8+r.nextInt(3),2);
             }
         }
+        Random beds = new Random(seed ^ cx*X ^ cz*Z ^ 0x6F7973746572L);
+        if (OceanContent.oyster()!=null && beds.nextInt(9)==0 && OpenSea.reachesSea(w,x,z))
+            oysters(w,OceanContent.oyster(),beds,seed,x+beds.nextInt(9)-4,z+beds.nextInt(9)-4);
+    }
+
+    static void oysters(World w,Block oyster,Random r,long seed,int x,int z) {
+        int count=3+r.nextInt(6);
+        for (int i=0, tries=count*3; i<tries && count>0; i++) {
+            int px=x+r.nextInt(7)-3,pz=z+r.nextInt(7)-3;
+            BiomeGenBase biome=w.getBiomeGenForCoords(px,pz);
+            if (!OceanCaves.isOceanBiome(biome) || snowyOcean(biome)) continue;
+            int py=floor(w,px,pz)+1;
+            if (py<43 || py>61 || !water(w,px,py+1,pz) || !water(w,px,62,pz)) continue;
+            Block bed=w.getBlock(px,py-1,pz);
+            if (bed!=Blocks.sand && bed!=Blocks.gravel && bed!=Blocks.stone && bed!=Blocks.clay) continue;
+            if (oyster.canPlaceBlockAt(w,px,py,pz) && !MagmaTrenches.barren(w,seed,px,pz,5)
+                    && w.setBlock(px,py,pz,oyster,r.nextInt(4),2)) {
+                OceanContent.waterlog(w,px,py,pz);
+                count--;
+            }
+        }
     }
 
     private void iceberg(World w,Random r,int x,int y,int z) {
@@ -127,9 +148,15 @@ public final class OceanGeneration implements IWorldGenerator {
         }
     }
 
-    private static boolean warm(long seed,int x,int z,BiomeGenBase biome) {
+    private static boolean snowyOcean(BiomeGenBase biome) {
+        // Serene Seasons turns getEnableSnow() into a client precipitation check (including rain).
+        // World generation must use the biome's permanent snow flag on both sides.
+        return biome.func_150559_j();
+    }
+
+    static boolean warm(long seed,int x,int z,BiomeGenBase biome) {
         if (biome.biomeName.equalsIgnoreCase("Coral Reef")) return true;
-        if (biome.getEnableSnow() || biome.biomeName.equalsIgnoreCase("Kelp Forest")) return false;
+        if (snowyOcean(biome) || biome.biomeName.equalsIgnoreCase("Kelp Forest")) return false;
         double phase=(seed&65535)*.001;
         return Math.sin(x/178.0+phase)+Math.cos(z/153.0-phase)+Math.sin((x+z)/93.0)>.45;
     }

@@ -12,6 +12,7 @@ import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
@@ -21,7 +22,7 @@ import net.minecraft.world.World;
  * bit 2: cooldown, standing in for the scheduled tick vanilla uses as a 24-tick cooldown.
  *
  * A living entity standing on it (players always, mobs only with mobGriefing; strays and
- * frostbites never) cracks it one stage per 24 ticks. A block that breaks at age 3 leaves
+ * frostbites never) cracks it one stage per 24 ticks. Landings can skip stages. A block that breaks at age 3 leaves
  * no drop and cracks every neighbouring brittle ice one stage. Drops itself only with silk
  * touch; strong block light melts it away into air.
  */
@@ -43,11 +44,21 @@ public final class BlockBrittleIce extends BlockBreakable {
     @Override @SideOnly(Side.CLIENT) public int getRenderBlockPass() { return 1; }
 
     @Override public void onEntityWalking(World world, int x, int y, int z, Entity entity) {
+        // Player movement can report a step before the server processes the landing.
+        if (world.isRemote || !entity.onGround || entity.fallDistance > 0 || !breaks(world, entity)) return;
+        if ((world.getBlockMetadata(x, y, z) & 4) == 0) damageIce(world, x, y, z, 1);
+    }
+
+    @Override public void onFallenUpon(World world, int x, int y, int z, Entity entity, float distance) {
         if (world.isRemote || !breaks(world, entity)) return;
-        int meta = world.getBlockMetadata(x, y, z);
-        if ((meta & 4) != 0) return;
-        if (crack(world, x, y, z)) propagate(world, x, y, z);
-        else world.scheduleBlockUpdate(x, y, z, this, DELAY);
+        // Vanilla fallDistance excludes the final partial tick of descent.
+        int stages = distance >= 2.5F ? 4 : distance >= 1.5F ? 3 : distance >= .75F ? 2 : 1;
+        if (stages > 1 || (world.getBlockMetadata(x, y, z) & 4) == 0)
+            damageIce(world, x, y, z, stages);
+    }
+
+    private void damageIce(World world, int x, int y, int z, int stages) {
+        if (crack(world, x, y, z, stages)) propagate(world, x, y, z);
     }
 
     private static boolean breaks(World world, Entity entity) {
@@ -58,14 +69,15 @@ public final class BlockBrittleIce extends BlockBreakable {
         return entity instanceof EntityPlayer || world.getGameRules().getGameRuleBooleanValue("mobGriefing");
     }
 
-    /** One crack stage; returns true when the block broke. */
-    private boolean crack(World world, int x, int y, int z) {
+    /** Apply the whole impact at once so a break propagates only once. */
+    private boolean crack(World world, int x, int y, int z, int stages) {
         int meta = world.getBlockMetadata(x, y, z);
         int age = meta & 3;
-        if (age < 3) {
-            world.setBlockMetadataWithNotify(x, y, z, (age + 1) | 4, 2);
+        if (age + stages < 4) {
+            world.setBlockMetadataWithNotify(x, y, z, (age + stages) | 4, 2);
             world.playSoundEffect(x + .5, y + .5, z + .5, "dig.glass", 0.6F, 1.4F + world.rand.nextFloat() * 0.3F);
             if (age == 0) world.playAuxSFX(2001, x, y, z, Block.getIdFromBlock(this));
+            world.scheduleBlockUpdate(x, y, z, this, DELAY);
             return false;
         }
         world.playAuxSFX(2001, x, y, z, Block.getIdFromBlock(this));
@@ -78,15 +90,28 @@ public final class BlockBrittleIce extends BlockBreakable {
         for (int[] d : sides) {
             int nx = x + d[0], ny = y + d[1], nz = z + d[2];
             if (world.getBlock(nx, ny, nz) != this || (world.getBlockMetadata(nx, ny, nz) & 4) != 0) continue;
-            if (!crack(world, nx, ny, nz)) world.scheduleBlockUpdate(nx, ny, nz, this, DELAY);
+            crack(world, nx, ny, nz, 1);
         }
     }
 
     @Override public void updateTick(World world, int x, int y, int z, Random random) {
+        if (world.isRemote) return;
+        if (world.getSavedLightValue(EnumSkyBlock.Block, x, y, z) > 11) {
+            world.setBlockToAir(x, y, z);
+            return;
+        }
         int meta = world.getBlockMetadata(x, y, z);
-        if ((meta & 4) != 0) world.setBlockMetadataWithNotify(x, y, z, meta & 3, 2);
-        // IceBlock: melts in bright block light; brittle ice melts into air.
-        if (world.getSavedLightValue(EnumSkyBlock.Block, x, y, z) > 11) world.setBlockToAir(x, y, z);
+        if ((meta & 4) == 0) return;
+        AxisAlignedBB surface = AxisAlignedBB.getBoundingBox(x, y + .99, z, x + 1, y + 1.01, z + 1);
+        for (Object occupant : world.getEntitiesWithinAABB(EntityLivingBase.class, surface)) {
+            EntityLivingBase living = (EntityLivingBase) occupant;
+            if (living.onGround && !living.isDead && Math.abs(living.boundingBox.minY - (y + 1)) < .01
+                    && breaks(world, living)) {
+                damageIce(world, x, y, z, 1);
+                return;
+            }
+        }
+        world.setBlockMetadataWithNotify(x, y, z, meta & 3, 2);
     }
 
     @Override public Item getItemDropped(int meta, Random random, int fortune) { return null; }

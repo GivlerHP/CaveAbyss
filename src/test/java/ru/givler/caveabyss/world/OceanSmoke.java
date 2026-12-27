@@ -23,6 +23,7 @@ public final class OceanSmoke {
         OceanTemplates.load();
         checkTreasureMaps();
         checkOpenSea();
+        checkOceanClimate();
         if (!Arrays.equals(before,BiomeGenBase.getBiomeGenArray())) throw new AssertionError("Biome registration");
         for (String name:OceanTemplates.SHIPS) {
             OceanTemplates t=OceanTemplates.ALL.get(name);
@@ -163,6 +164,24 @@ public final class OceanSmoke {
             spawned++;
             return true;
         }
+    }
+
+    private static void checkOceanClimate() {
+        // Serene Seasons makes the client precipitation hook true even for rain.
+        BiomeGenBase rainy = new BiomeGenBase(BiomeGenBase.ocean.biomeID, false) {
+            @Override public boolean getEnableSnow() { return true; }
+        };
+        rainy.biomeName = "Ocean";
+        if (!OceanGeneration.warm(0,0,0,rainy))
+            throw new AssertionError("Rain suppressed warm ocean reefs");
+        if (OceanGeneration.warm(0,0,0,BiomeGenBase.frozenOcean))
+            throw new AssertionError("Frozen ocean allowed reefs");
+        rainy.biomeName = "Kelp Forest";
+        if (OceanGeneration.warm(0,0,0,rainy))
+            throw new AssertionError("Kelp forest allowed reefs");
+        rainy.biomeName = "Coral Reef";
+        if (!OceanGeneration.warm(0,0,480,rainy))
+            throw new AssertionError("Dedicated reef lost its warm override");
     }
 
     private static void checkOpenSea() {

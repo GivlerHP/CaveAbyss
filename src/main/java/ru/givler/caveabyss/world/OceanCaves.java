@@ -8,6 +8,8 @@ import ru.givler.caveabyss.block.CaveBlocks;
 
 /** Water-filled lower-layer caves under ocean biomes. All decisions use world coordinates. */
 public final class OceanCaves {
+    private static final int BOTTOM = ru.givler.caveabyss.data.MinusOneLayer.MIN_Y + 1;
+
     private OceanCaves() { }
 
     /** Shared generation/fauna contract; exact BOP names avoid treating every beach as an ocean. */
@@ -55,7 +57,7 @@ public final class OceanCaves {
             // Loose flooding of ordinary caves only well inside the ocean; near the coast
             // chambers narrow instead of ending in a wall on the biome border.
             boolean wet = flooded(seed, wx, wz) && ocean > 0.6;
-            for (int y = -51; y <= 20; y++) {
+            for (int y = BOTTOM; y <= 20; y++) {
                 // New surface chunks only connect through deliberate small rifts.
                 if (y >= 0 && (newChunkTerrain != null || upper == null || !wet)) break;
                 int upperIndex = ((x * 16 + z) << 8) | y;
@@ -170,11 +172,13 @@ public final class OceanCaves {
             if (!ocean[(z << 4) | x]) continue;
             int wx = (chunkX << 4) + x, wz = (chunkZ << 4) + z;
             double region = noise(seed ^ 0xF100DL, wx / 64D, 0, wz / 64D);
-            for (int y = -51; y < 0; y++) {
+            for (int y = -1; y >= BOTTOM; y--) {
                 int i = index(x, y, z);
                 // Never drain a large chamber or replace its water with a regional barrier.
                 if (original[i] != 0) continue;
-                terrain[i] = roomy(original, x, y, z, water) || region > .53D ? water
+                // Carry a flooded column down through narrowing shafts to its actual floor.
+                boolean underWater = y < -1 && terrain[i + 256] == water;
+                terrain[i] = underWater || roomy(original, x, y, z, water) || region > .53D ? water
                         : region > .48D ? deep : 0;
             }
         }
@@ -183,7 +187,7 @@ public final class OceanCaves {
         int[] dx = {0, 0, 0, 0, -1, 1}, dy = {-1, 1, 0, 0, 0, 0}, dz = {0, 0, -1, 1, 0, 0};
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             if (!ocean[(z << 4) | x]) continue;
-            for (int y = -51; y < 0; y++) {
+            for (int y = BOTTOM; y < 0; y++) {
                 int i = index(x, y, z);
                 if (filled[i] != 0) continue;
                 for (int side = 0; side < 6; side++) {
@@ -211,7 +215,7 @@ public final class OceanCaves {
     /**
      * Chamber threshold by height: open in the middle band, closing smoothly towards the
      * bedrock (from Y=-40) and towards the old floor (from Y=-8), so chambers taper out well
-     * before Y=-51 and Y=20 instead of ending in flat cuts.
+     * before bedrock and Y=20 instead of ending in flat cuts.
      */
     static double chamberThreshold(int y) {
         return 0.60 + Math.max(0, y + 8) * 0.014 + Math.max(0, -40 - y) * 0.03;
