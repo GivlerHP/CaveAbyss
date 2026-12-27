@@ -31,15 +31,17 @@ public final class WorldMinusOneTransformer implements IClassTransformer, Opcode
         new ClassReader(bytes).accept(node, 0);
         int patched = 0;
         for (MethodNode method : node.methods) {
-            // Descriptors distinguish these World methods even before FML remaps names.
+            // Hybrid servers can add methods with the same descriptors as vanilla block accessors.
             FMLDeobfuscatingRemapper remapper = FMLDeobfuscatingRemapper.INSTANCE;
             String desc = remapper.mapMethodDesc(method.desc);
             // FML keys method mappings by the bytecode owner (obfuscated before remapping).
             String mappedName = remapper.mapMethodName(node.name, method.name, method.desc);
-            if (desc.equals("(III)Lnet/minecraft/block/Block;")) {
+            if (desc.equals("(III)Lnet/minecraft/block/Block;")
+                    && (mappedName.equals("getBlock") || mappedName.equals("func_147439_a"))) {
                 inject(method, "getBlock", "(Lnet/minecraft/world/World;III)Lnet/minecraft/block/Block;", ARETURN);
                 patched++;
-            } else if (desc.equals("(IIILnet/minecraft/block/Block;II)Z")) {
+            } else if (desc.equals("(IIILnet/minecraft/block/Block;II)Z")
+                    && (mappedName.equals("setBlock") || mappedName.equals("func_147465_d"))) {
                 extendSetBlockBounds(method);
                 patched++;
             } else if (desc.equals("(III)I") && (mappedName.equals("getBlockMetadata") || mappedName.equals("func_72805_g"))) {
