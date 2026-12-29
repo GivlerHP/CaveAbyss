@@ -239,7 +239,8 @@ public final class BuildingSmoke {
                 || reinforced.getExplosionResistance(null) != 1200F
                 || reinforced.quantityDropped(new Random()) != 0
                 || reinforced.canSilkHarvest(null, null, 0, 0, 0, 0)
-                || GameRegistry.findBlock("caveabyss", "reinforced_deepslate_slab") != null)
+                || GameRegistry.findBlock("caveabyss", "reinforced_deepslate_slab") != null
+                || GameRegistry.findBlock("caveabyss", "reinforced_deepslate_wall") != null)
             throw new AssertionError("Reinforced deepslate properties");
         net.minecraft.client.renderer.texture.IIconRegister atlas =
                 path -> new net.minecraft.client.renderer.texture.TextureAtlasSprite(path) {};
@@ -289,7 +290,7 @@ public final class BuildingSmoke {
             Item wall = GameRegistry.findItem("caveabyss", name + "_wall");
             if (wall != null && items.get(i++).getItem() != wall) throw new AssertionError("Wall order: " + name);
         }
-        if (i != 17 * width + 14) throw new AssertionError("Expected 14 walls");
+        if (i != 17 * width + 16) throw new AssertionError("Expected 16 walls");
         System.out.println("CaveAbyss tab: " + items.size() + " entries, MBO=" + mbo);
     }
 
@@ -342,9 +343,10 @@ public final class BuildingSmoke {
             Block half = GameRegistry.findBlock("caveabyss", name + "_slab");
             Block full = GameRegistry.findBlock("caveabyss", name + "_slab_double");
             Block wall = GameRegistry.findBlock("caveabyss", name + "_wall");
-            boolean omitted = name.startsWith("chiseled_") || name.equals("amethyst_block");
-            if ((wall == null) != omitted) throw new AssertionError("Unexpected wall registration: " + name);
-            if (wall != null) {
+            if (source == CaveBlocks.amethystBlock) {
+                if (wall != null) throw new AssertionError("Unexpected amethyst wall");
+            } else {
+                if (!(wall instanceof BlockBasicWall)) throw new AssertionError("Missing wall: " + name);
                 checkRecipe(wall, 6);
                 checkCut(source, wall, 1);
             }
@@ -393,6 +395,6 @@ public final class BuildingSmoke {
                     throw new AssertionError(name + " " + shape);
             }
         }
-        System.out.println("CaveAbyss + MBO: 17 building families, 171 stonecutter recipes OK");
+        System.out.println("CaveAbyss + MBO: 17 building families, 16 walls, crafting and stonecutter recipes OK");
     }
 }

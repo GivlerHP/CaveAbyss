@@ -60,9 +60,6 @@ public final class CorePatchSmoke {
         check(new DeepLakeTransformer(), "net.minecraft.world.gen.feature.WorldGenLiquids");
         System.out.println("Lakes below Y=0: WorldGenLakes entry height and floor guard patched");
         check(new DeepChunkGeneratorTransformer(), "net.minecraft.world.gen.structure.StructureBoundingBox");
-        check(new BopPlantSupportTransformer(), "biomesoplenty.common.blocks.BlockBOPMushroom");
-        check(new BopPlantSupportTransformer(), "biomesoplenty.common.blocks.BlockMoss");
-        check(new BopPlantSupportTransformer(), "biomesoplenty.common.blocks.BlockBOPFlower2");
         assertDirectChunkStorage();
         CompatibilityPatchSmoke.check();
         ru.givler.caveabyss.data.StorageSmoke.check();

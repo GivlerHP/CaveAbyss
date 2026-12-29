@@ -111,8 +111,7 @@ public final class CaveBlocks {
         for (BlockBase source : BUILDING_BLOCKS) {
             BlockBasicStairs stairs = BlockBasicStairs.register(source);
             BlockBasicSlab slab = BlockBasicSlab.registerPair(source);
-            boolean hasWall = source != chiseledDeepslate && source != chiseledPackedIce && source != amethystBlock;
-            BlockBasicWall wall = hasWall ? BlockBasicWall.register(source) : null;
+            BlockBasicWall wall = source == amethystBlock ? null : BlockBasicWall.register(source);
             CaveCreativeTab.INSTANCE.addFamily(source, stairs, slab, wall);
         }
     }
