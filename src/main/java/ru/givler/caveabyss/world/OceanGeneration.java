@@ -65,7 +65,7 @@ public final class OceanGeneration implements IWorldGenerator {
             }
             int keel = base/samples-(beach?2+r.nextInt(3):0);
             ship.place(w,r,x,keel,z,rotation,1,true,false);
-            ship.populate(w,r,x,keel,z,rotation);
+            ship.populate(w,r,x,keel,z,rotation,beach);
             return;
         }
         if (!ocean || !submerged(w,x,y,z)) return;

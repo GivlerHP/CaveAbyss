@@ -44,13 +44,12 @@ public final class OceanSmoke {
             markers += count;
         }
         if (towns != 8 || markers != 17) throw new AssertionError("Missing ruin sentries " + markers);
-        OceanWorld ocean = (OceanWorld)unsafe.allocateInstance(OceanWorld.class);
+        OceanWorld ocean = (OceanWorld)unsafe.allocateInstance(OceanLootSmoke.Grid.class);
         ocean.deepFromX=Integer.MAX_VALUE;
         checkRifts(ocean);
         ocean.deepFromX=Integer.MIN_VALUE;
         checkTrenches(ocean);
         checkFloor(ocean);
-        checkLoot();
         java.lang.reflect.Field provider = net.minecraft.world.World.class.getDeclaredField("provider");
         provider.setAccessible(true);
         provider.set(ocean, new net.minecraft.world.WorldProviderSurface());
@@ -74,6 +73,7 @@ public final class OceanSmoke {
                 || !loot.getTagCompound().hasKey("TreasureX", 1) || !loot.getTagCompound().hasKey("TreasureZ", 1)
                 || ocean.loadItemData(net.minecraft.world.storage.MapData.class, "map_" + loot.getItemDamage()) == null)
             throw new AssertionError("Treasure chart must be complete before pickup");
+        OceanLootSmoke.check((OceanLootSmoke.Grid)ocean);
         checkSentries(ocean);
         ru.givler.caveabyss.handler.MagmaSmoke.check(unsafe);
         ru.givler.caveabyss.item.PearlSmoke.check();
@@ -141,7 +141,7 @@ public final class OceanSmoke {
         } finally { fans.remove(fan); }
     }
 
-    public static final class OceanWorld extends net.minecraft.world.WorldServer {
+    public static class OceanWorld extends net.minecraft.world.WorldServer {
         OceanWorld() { super(null,null,"test",0,null,null); }
         int deepFromX;
         final static net.minecraft.world.biome.WorldChunkManager oceanProvider =
@@ -345,33 +345,6 @@ public final class OceanSmoke {
         }
         if(previous<.999) throw new AssertionError("No transition");
         world.deepFromX=Integer.MIN_VALUE;
-    }
-
-    private static void checkLoot() {
-        OceanLoot.add(OceanLoot.RUIN,net.minecraft.init.Items.iron_ingot,1,3,1);
-        OceanLoot.add(OceanLoot.RUIN_GEAR,net.minecraft.init.Items.fishing_rod,1,1,1);
-        java.util.Random r=new java.util.Random(789);
-        for (boolean large:new boolean[]{false,true}) {
-            if (large) OceanLoot.add(OceanLoot.MARINE,net.minecraft.init.Items.quartz,1,3,1);
-            int gear=0;
-            for(int i=0;i<5000;i++) {
-                net.minecraft.tileentity.TileEntityChest chest=new net.minecraft.tileentity.TileEntityChest();
-                OceanLoot.fillRuin(chest,r,large);
-                int marine=0,materials=0;
-                for (int j=0;j<27;j++) {
-                    net.minecraft.item.ItemStack stack=chest.getStackInSlot(j);
-                    if (stack==null) continue;
-                    if (stack.getItem()==net.minecraft.init.Items.fishing_rod) {
-                        if(!stack.isItemDamaged() || !stack.isItemEnchanted()) throw new AssertionError("Rod");
-                        gear++;
-                    } else if (stack.getItem()==net.minecraft.init.Items.iron_ingot) materials++;
-                    else if (stack.getItem()==(large?net.minecraft.init.Items.quartz:net.minecraft.init.Items.fish)) marine++;
-                }
-                if (marine!=(large?2:1) || materials<(large?4:2)) throw new AssertionError("Lost reward");
-            }
-            if (Math.abs(gear-(large?400:200))>70) throw new AssertionError("Gear frequency");
-            System.out.println("Ruin gear per 5000 chests: "+gear);
-        }
     }
 
     private static void checkImpactSurface(OceanWorld world,int[] base,int[] flat,double[] share,

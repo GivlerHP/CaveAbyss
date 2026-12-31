@@ -115,6 +115,10 @@ final class OceanTemplates {
     }
 
     void populate(World w, Random rng, int cx, int cy, int cz, int r) {
+        populate(w,rng,cx,cy,cz,r,false);
+    }
+
+    void populate(World w, Random rng, int cx, int cy, int cz, int r, boolean beach) {
         boolean ship = palettes.length > 1;
         for (Cell cell:markers) {
             int x=cx+cell.dx(r),y=cy+cell.y,z=cz+cell.dz(r);
@@ -126,7 +130,7 @@ final class OceanTemplates {
                 if (w.getTileEntity(x,y,z) instanceof TileEntityChest) {
                     TileEntityChest chest=(TileEntityChest)w.getTileEntity(x,y,z);
                     if (chest.getBlockType()==Blocks.chest) {
-                        OceanLoot.fill(chest,cell.marker,ship ? rng : new Random(rng.nextLong()),!ship && width==16);
+                        OceanLoot.fill(chest,cell.marker,new Random(rng.nextLong()),!ship && width==16,beach);
                         if (w.perWorldStorage!=null) TreasureMaps.recordLandmark(w,cx,cz);
                     }
                 }

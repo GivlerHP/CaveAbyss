@@ -13,7 +13,6 @@ import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
-import ru.givler.caveabyss.world.OceanLoot;
 
 /** All optional ocean content is resolved once, after MBO registration. */
 public final class OceanContent {
@@ -54,12 +53,6 @@ public final class OceanContent {
                 }
             }
         }
-        OceanLoot.add(OceanLoot.MARINE, GameRegistry.findItem("mbo", "prismarine_shard"), 2, 5, 10);
-        OceanLoot.add(OceanLoot.MARINE, GameRegistry.findItem("mbo", "prismarine_crystals"), 1, 3, 7);
-        OceanLoot.add(OceanLoot.MARINE, GameRegistry.findItem("mbo", "turtle_scute"), 1, 2, 3);
-        OceanLoot.add(OceanLoot.MARINE, GameRegistry.findItem("mbo", "nautilus_shell"), 1, 1, 2);
-        OceanLoot.add(OceanLoot.RUIN_GEAR, GameRegistry.findItem("mbo", "turtle_helmet"), 1, 1, 3);
-        OceanLoot.add(OceanLoot.BURIED, GameRegistry.findItem("mbo", "nautilus_shell"), 1, 2, 4);
         try {
             waterlogging = Class.forName("ru.givler.mbo.api.world.Waterlogging")
                     .getMethod("setWaterlogged", World.class, int.class, int.class, int.class, boolean.class);
